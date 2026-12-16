@@ -7,8 +7,11 @@ import type {
 } from "@snapcord/contracts";
 import {
   AlertTriangle,
+  BookOpen,
   Bot,
   Camera,
+  CheckCircle2,
+  Circle,
   Copy,
   Download,
   Laptop,
@@ -249,32 +252,89 @@ export function DashboardPage() {
   const discordUserId = profile?.discordUserId ?? fallbackIdentity?.discordUserId ?? "Unverified";
   const avatarUrl = profile?.discordAvatar ?? fallbackIdentity?.discordAvatar ?? null;
 
+  const activeDevices = devices.filter((d) => d.status !== "revoked");
+  const hasPairedDevice = activeDevices.length > 0;
+  const hasOnlineDevice = activeDevices.some((d) => d.status === "online");
+  const hasAuthorizedChannel = guilds.some((g) => g.channels.some((c) => c.authorized));
+
   return (
     <main className="mx-auto max-w-6xl px-6 py-12">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="text-3xl font-bold">Dashboard</h1>
+          <h1 className="text-3xl font-extrabold">Dashboard</h1>
           <p className="mt-1 text-sm" style={{ color: "var(--text-secondary)" }}>
-            Manage your Discord account, linked Windows desktop client, and screenshot settings.
+            Manage your Discord account, linked Windows desktop client, and authorized channels.
           </p>
         </div>
-        <button
-          type="button"
-          onClick={() => {
-            void refreshProfile();
-            void loadDevices();
-          }}
-          className="inline-flex items-center gap-2 rounded-lg border px-3.5 py-2 text-sm font-medium cursor-pointer"
-          style={{
-            backgroundColor: "var(--bg-surface)",
-            borderColor: "var(--border-soft)",
-            color: "var(--text-primary)",
-          }}
-        >
-          <RefreshCw className="h-4 w-4" aria-hidden="true" />
-          <span>Refresh</span>
-        </button>
+        <div className="flex items-center gap-2.5">
+          <Link
+            to="/guide"
+            className="inline-flex items-center gap-2 rounded-xl border px-3.5 py-2 text-sm font-medium"
+            style={{
+              backgroundColor: "var(--bg-subtle)",
+              borderColor: "var(--border-soft)",
+              color: "var(--text-primary)",
+            }}
+          >
+            <BookOpen className="h-4 w-4" aria-hidden="true" />
+            <span>Setup Guide</span>
+          </Link>
+          <button
+            type="button"
+            onClick={() => {
+              void refreshProfile();
+              void loadDevices();
+            }}
+            className="inline-flex items-center gap-2 rounded-xl border px-3.5 py-2 text-sm font-medium cursor-pointer"
+            style={{
+              backgroundColor: "var(--bg-surface)",
+              borderColor: "var(--border-soft)",
+              color: "var(--text-primary)",
+            }}
+          >
+            <RefreshCw className="h-4 w-4" aria-hidden="true" />
+            <span>Refresh</span>
+          </button>
+        </div>
       </div>
+
+      {/* Live Quick-Start Setup Checklist for beginners */}
+      <section
+        aria-label="Quick-start setup checklist"
+        className="snap-card mt-6 p-5"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-sm font-bold">Quick-Start Checklist</h2>
+          <span className="text-xs" style={{ color: "var(--text-muted)" }}>
+            Follow these 4 steps, then run <code>/screenshot</code> in Discord
+          </span>
+        </div>
+        <div className="mt-3.5 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          {[
+            { label: "1. Discord signed in", done: Boolean(profile) },
+            { label: "2. Windows PC paired", done: hasPairedDevice },
+            { label: "3. Windows app online", done: hasOnlineDevice },
+            { label: "4. Channel authorized", done: hasAuthorizedChannel },
+          ].map((item) => (
+            <div
+              key={item.label}
+              className="flex items-center gap-2.5 rounded-xl border px-3.5 py-2.5 text-xs font-semibold"
+              style={{
+                backgroundColor: item.done ? "var(--status-success-bg)" : "var(--bg-subtle)",
+                borderColor: "var(--border-soft)",
+                color: item.done ? "var(--status-success)" : "var(--text-secondary)",
+              }}
+            >
+              {item.done ? (
+                <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+              ) : (
+                <Circle className="h-4 w-4 shrink-0" aria-hidden="true" />
+              )}
+              <span>{item.label}</span>
+            </div>
+          ))}
+        </div>
+      </section>
 
       {profileWarning && (
         <div

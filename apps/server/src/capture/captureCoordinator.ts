@@ -1,3 +1,4 @@
+import crypto from "node:crypto";
 import {
   WS_PROTOCOL_VERSION,
   type CaptureFailureCode,
@@ -17,6 +18,8 @@ interface PendingCapture {
   expiresAtMs: number;
   timer: NodeJS.Timeout;
   resolve: (response: CommandResponse) => void;
+  uploadToken?: string;
+  stagedPng?: Buffer;
 }
 
 export type UploadOutcome =
@@ -199,6 +202,92 @@ export class CaptureCoordinator {
     });
 
     return { ok: true, width: validation.width, height: validation.height };
+  }
+
+  issueUploadToken(
+    requestId: string,
+    deviceId: string,
+  ): { ok: true; token: string } | { ok: false; statusCode: number; code: string; message: string } {
+    const active = this.pending.get(requestId);
+    if (!active) {
+      return {
+        ok: false,
+        statusCode: 404,
+        code: "REQUEST_NOT_FOUND",
+        message: "Screenshot request does not exist or has expired.",
+      };
+    }
+    if (active.deviceId !== deviceId) {
+      return {
+        ok: false,
+        statusCode: 403,
+        code: "FORBIDDEN_DEVICE",
+        message: "Authenticated device does not own this screenshot request.",
+      };
+    }
+    const token = crypto.randomBytes(24).toString("base64url");
+    active.uploadToken = token;
+    void this.captureRepo.markCapturing(requestId);
+    return { ok: true, token };
+  }
+
+  stageUploadByToken(
+    requestId: string,
+    token: string,
+    pngBuffer: Buffer,
+  ): UploadOutcome {
+    const active = this.pending.get(requestId);
+    if (!active || !active.uploadToken || active.uploadToken !== token) {
+      return {
+        ok: false,
+        statusCode: 401,
+        code: "INVALID_UPLOAD_TOKEN",
+        message: "Signed upload token is invalid or expired.",
+      };
+    }
+    const validation = validatePngBuffer(pngBuffer);
+    if (!validation.valid) {
+      return {
+        ok: false,
+        statusCode: 400,
+        code: "INVALID_PNG",
+        message: validation.reason,
+      };
+    }
+    active.stagedPng = pngBuffer;
+    return { ok: true, width: validation.width, height: validation.height };
+  }
+
+  async completeStagedUpload(
+    requestId: string,
+    deviceId: string,
+  ): Promise<UploadOutcome> {
+    const active = this.pending.get(requestId);
+    if (!active) {
+      return {
+        ok: false,
+        statusCode: 404,
+        code: "REQUEST_NOT_FOUND",
+        message: "Screenshot request does not exist or has expired.",
+      };
+    }
+    if (active.deviceId !== deviceId) {
+      return {
+        ok: false,
+        statusCode: 403,
+        code: "FORBIDDEN_DEVICE",
+        message: "Authenticated device does not own this screenshot request.",
+      };
+    }
+    if (!active.stagedPng) {
+      return {
+        ok: false,
+        statusCode: 400,
+        code: "UPLOAD_MISSING",
+        message: "No PNG upload was received for this request.",
+      };
+    }
+    return this.handleUpload(requestId, deviceId, active.stagedPng);
   }
 
   dispose(): void {
