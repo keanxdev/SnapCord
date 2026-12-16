@@ -1,0 +1,344 @@
+﻿<Window x:Class="SnapCord.Desktop.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="SnapCord — Screenshot Utility"
+        Width="1040"
+        Height="700"
+        MinWidth="860"
+        MinHeight="580"
+        WindowStartupLocation="CenterScreen"
+        Background="{StaticResource BgBase}"
+        Foreground="{StaticResource TextPrimary}">
+    <Grid>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="228" />
+            <ColumnDefinition Width="*" />
+        </Grid.ColumnDefinitions>
+
+        <!-- Sidebar -->
+        <Border Grid.Column="0"
+                Background="{StaticResource BgSidebar}"
+                BorderBrush="{StaticResource BorderSubtle}"
+                BorderThickness="0,0,1,0"
+                Padding="16,20">
+            <DockPanel LastChildFill="False">
+                <StackPanel DockPanel.Dock="Top" Margin="6,0,0,24">
+                    <TextBlock Text="SnapCord"
+                               FontSize="20"
+                               FontWeight="Bold"
+                               Foreground="{StaticResource TextPrimary}" />
+                    <TextBlock Text="Screenshot Utility • M1"
+                               FontSize="11.5"
+                               Foreground="{StaticResource TextMuted}"
+                               Margin="0,2,0,0" />
+                </StackPanel>
+
+                <StackPanel DockPanel.Dock="Top">
+                    <RadioButton x:Name="NavOverview" Content="Overview" Style="{StaticResource NavButtonStyle}" Checked="OnNavChanged" />
+                    <RadioButton x:Name="NavScreenshot" Content="Screenshot" Style="{StaticResource NavButtonStyle}" IsChecked="True" Checked="OnNavChanged" />
+                    <RadioButton x:Name="NavDiscord" Content="Discord Connection" Style="{StaticResource NavButtonStyle}" Checked="OnNavChanged" />
+                    <RadioButton x:Name="NavSettings" Content="Settings" Style="{StaticResource NavButtonStyle}" Checked="OnNavChanged" />
+                    <RadioButton x:Name="NavAbout" Content="About" Style="{StaticResource NavButtonStyle}" Checked="OnNavChanged" />
+                </StackPanel>
+
+                <Border DockPanel.Dock="Bottom"
+                        Background="{StaticResource BgCard}"
+                        BorderBrush="{StaticResource BorderSubtle}"
+                        BorderThickness="1"
+                        CornerRadius="8"
+                        Padding="12">
+                    <StackPanel>
+                        <TextBlock Text="REMOTE SCREENSHOTS"
+                                   FontSize="10"
+                                   FontWeight="SemiBold"
+                                   Foreground="{StaticResource TextMuted}" />
+                        <TextBlock x:Name="SidebarRemoteStatusText"
+                                   Text="OFF (Protected)"
+                                   FontSize="12.5"
+                                   FontWeight="SemiBold"
+                                   Foreground="{StaticResource TextSecondary}"
+                                   Margin="0,4,0,0" />
+                    </StackPanel>
+                </Border>
+            </DockPanel>
+        </Border>
+
+        <!-- Main Content Area -->
+        <Grid Grid.Column="1" Margin="28,24">
+
+            <!-- 1. OVERVIEW PANEL -->
+            <ScrollViewer x:Name="OverviewPanel" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
+                <StackPanel>
+                    <TextBlock Text="Overview" FontSize="24" FontWeight="SemiBold" />
+                    <TextBlock Text="Local device summary and milestone status."
+                               Foreground="{StaticResource TextSecondary}"
+                               FontSize="13"
+                               Margin="0,4,0,20" />
+
+                    <UniformGrid Columns="2" Margin="0,0,0,16">
+                        <Border Style="{StaticResource CardBorderStyle}" Margin="0,0,8,12">
+                            <StackPanel>
+                                <TextBlock Text="DEVICE NAME" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource TextMuted}" />
+                                <TextBlock x:Name="OverviewDeviceName" FontSize="16" FontWeight="SemiBold" Margin="0,6,0,0" />
+                                <TextBlock x:Name="OverviewMonitorSummary" FontSize="12" Foreground="{StaticResource TextSecondary}" Margin="0,4,0,0" />
+                            </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource CardBorderStyle}" Margin="8,0,0,12">
+                            <StackPanel>
+                                <TextBlock Text="SAVED SCREENSHOT REGION" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource TextMuted}" />
+                                <TextBlock x:Name="OverviewRegionSummary" Text="None selected" FontSize="16" FontWeight="SemiBold" Margin="0,6,0,0" />
+                                <TextBlock x:Name="OverviewRegionCoords" FontSize="12" Foreground="{StaticResource TextSecondary}" Margin="0,4,0,0" />
+                            </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource CardBorderStyle}" Margin="0,0,8,0">
+                            <StackPanel>
+                                <TextBlock Text="ACCOUNT &amp; BACKEND CONNECTION" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource TextMuted}" />
+                                <TextBlock Text="Not paired (Planned in M3)" FontSize="15" FontWeight="SemiBold" Foreground="{StaticResource TextSecondary}" Margin="0,6,0,0" />
+                                <TextBlock Text="Device pairing and outbound WSS connect in Milestone 3." FontSize="12" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap" Margin="0,4,0,0" />
+                            </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource CardBorderStyle}" Margin="8,0,0,0">
+                            <StackPanel>
+                                <TextBlock Text="REMOTE SCREENSHOT PERMISSION" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource TextMuted}" />
+                                <TextBlock x:Name="OverviewRemotePermission" Text="Disabled (OFF)" FontSize="15" FontWeight="SemiBold" Margin="0,6,0,0" />
+                                <TextBlock Text="Default OFF. Controlled locally on the Discord Connection tab." FontSize="12" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap" Margin="0,4,0,0" />
+                            </StackPanel>
+                        </Border>
+                    </UniformGrid>
+                </StackPanel>
+            </ScrollViewer>
+
+            <!-- 2. SCREENSHOT PANEL (PRIMARY M1 WORKSPACE) -->
+            <Grid x:Name="ScreenshotPanel" Visibility="Visible">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+
+                <!-- Header -->
+                <StackPanel Grid.Row="0" Margin="0,0,0,16">
+                    <TextBlock Text="Screenshot Region" FontSize="24" FontWeight="SemiBold" />
+                    <TextBlock Text="Select an exact screen area in physical pixels, verify with Test Capture, and save locally."
+                               Foreground="{StaticResource TextSecondary}"
+                               FontSize="13"
+                               Margin="0,4,0,0" />
+                </StackPanel>
+
+                <!-- Action Buttons -->
+                <WrapPanel Grid.Row="1" Margin="0,0,0,14">
+                    <Button x:Name="SelectAreaButton"
+                            Content="Select Screenshot Area"
+                            Style="{StaticResource PrimaryButtonStyle}"
+                            Click="OnSelectAreaClick"
+                            Margin="0,0,10,8" />
+                    <Button x:Name="SelectFullMonitorButton"
+                            Content="Select Full Primary Monitor"
+                            Style="{StaticResource SecondaryButtonStyle}"
+                            Click="OnSelectFullMonitorClick"
+                            Margin="0,0,10,8" />
+                    <Button x:Name="TestCaptureButton"
+                            Content="Test Capture"
+                            Style="{StaticResource SecondaryButtonStyle}"
+                            Click="OnTestCaptureClick"
+                            IsEnabled="False"
+                            Margin="0,0,10,8" />
+                    <Button x:Name="SaveSelectionButton"
+                            Content="Save Selection"
+                            Style="{StaticResource SecondaryButtonStyle}"
+                            Click="OnSaveSelectionClick"
+                            IsEnabled="False"
+                            Margin="0,0,10,8" />
+                    <Button x:Name="ClearSelectionButton"
+                            Content="Clear Selection"
+                            Style="{StaticResource SecondaryButtonStyle}"
+                            Click="OnClearSelectionClick"
+                            IsEnabled="False"
+                            Margin="0,0,0,8" />
+                </WrapPanel>
+
+                <!-- Status / Validation Banner -->
+                <Border x:Name="StatusBanner"
+                        Grid.Row="2"
+                        Visibility="Collapsed"
+                        Background="#241E14"
+                        BorderBrush="#78350F"
+                        BorderThickness="1"
+                        CornerRadius="8"
+                        Padding="12,9"
+                        Margin="0,0,0,14">
+                    <TextBlock x:Name="StatusBannerText"
+                               Foreground="#FDE68A"
+                               FontSize="12.5"
+                               TextWrapping="Wrap" />
+                </Border>
+
+                <!-- Metrics Row -->
+                <Border Grid.Row="3" Style="{StaticResource CardBorderStyle}" Padding="16,12" Margin="0,0,0,14">
+                    <UniformGrid Columns="4">
+                        <StackPanel>
+                            <TextBlock Text="MONITOR" FontSize="10.5" FontWeight="SemiBold" Foreground="{StaticResource TextMuted}" />
+                            <TextBlock x:Name="MetricMonitorText" Text="—" FontSize="13.5" FontWeight="SemiBold" Margin="0,4,0,0" />
+                        </StackPanel>
+                        <StackPanel>
+                            <TextBlock Text="COORDINATES (PX)" FontSize="10.5" FontWeight="SemiBold" Foreground="{StaticResource TextMuted}" />
+                            <TextBlock x:Name="MetricCoordsText" Text="—" FontSize="13.5" FontFamily="Consolas" FontWeight="SemiBold" Margin="0,4,0,0" />
+                        </StackPanel>
+                        <StackPanel>
+                            <TextBlock Text="DIMENSIONS (PX)" FontSize="10.5" FontWeight="SemiBold" Foreground="{StaticResource TextMuted}" />
+                            <TextBlock x:Name="MetricSizeText" Text="—" FontSize="13.5" FontFamily="Consolas" FontWeight="SemiBold" Margin="0,4,0,0" />
+                        </StackPanel>
+                        <StackPanel>
+                            <TextBlock Text="SAVE STATUS" FontSize="10.5" FontWeight="SemiBold" Foreground="{StaticResource TextMuted}" />
+                            <TextBlock x:Name="MetricSavedText" Text="No selection" FontSize="13.5" FontWeight="SemiBold" Foreground="{StaticResource TextSecondary}" Margin="0,4,0,0" />
+                        </StackPanel>
+                    </UniformGrid>
+                </Border>
+
+                <!-- Preview Area -->
+                <Border Grid.Row="4" Style="{StaticResource CardBorderStyle}" Padding="16">
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="*" />
+                        </Grid.RowDefinitions>
+
+                        <DockPanel Grid.Row="0" Margin="0,0,0,12">
+                            <TextBlock Text="Screenshot Preview" FontSize="14" FontWeight="SemiBold" DockPanel.Dock="Left" />
+                            <TextBlock x:Name="PreviewMetaText"
+                                       Text="No capture taken yet"
+                                       FontSize="12"
+                                       FontFamily="Consolas"
+                                       Foreground="{StaticResource TextMuted}"
+                                       HorizontalAlignment="Right"
+                                       DockPanel.Dock="Right" />
+                        </DockPanel>
+
+                        <Border Grid.Row="1"
+                                Background="#0B0B0E"
+                                BorderBrush="{StaticResource BorderSubtle}"
+                                BorderThickness="1"
+                                CornerRadius="8"
+                                ClipToBounds="True">
+                            <Grid>
+                                <TextBlock x:Name="PreviewEmptyState"
+                                           Text="Click &quot;Select Screenshot Area&quot; to draw a capture region, or click &quot;Test Capture&quot; on a saved selection."
+                                           Foreground="{StaticResource TextMuted}"
+                                           FontSize="13"
+                                           TextAlignment="Center"
+                                           TextWrapping="Wrap"
+                                           HorizontalAlignment="Center"
+                                           VerticalAlignment="Center"
+                                           MaxWidth="420" />
+                                <Image x:Name="PreviewImage"
+                                       Stretch="Uniform"
+                                       RenderOptions.BitmapScalingMode="HighQuality"
+                                       Margin="10"
+                                       Visibility="Collapsed" />
+                            </Grid>
+                        </Border>
+                    </Grid>
+                </Border>
+            </Grid>
+
+            <!-- 3. DISCORD CONNECTION PANEL -->
+            <ScrollViewer x:Name="DiscordPanel" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
+                <StackPanel>
+                    <TextBlock Text="Discord Connection" FontSize="24" FontWeight="SemiBold" />
+                    <TextBlock Text="Manage local remote screenshot consent and view Discord integration status."
+                               Foreground="{StaticResource TextSecondary}"
+                               FontSize="13"
+                               Margin="0,4,0,20" />
+
+                    <Border Style="{StaticResource CardBorderStyle}" Margin="0,0,0,14">
+                        <StackPanel>
+                            <CheckBox x:Name="AllowRemoteCheckBox"
+                                      Content="Allow Remote Screenshots (OFF by default)"
+                                      Foreground="{StaticResource TextPrimary}"
+                                      FontSize="14"
+                                      FontWeight="SemiBold"
+                                      Checked="OnRemotePermissionChanged"
+                                      Unchecked="OnRemotePermissionChanged" />
+                            <TextBlock Text="When disabled, SnapCord rejects all remote Discord /screenshot requests locally with PERMISSION_DISABLED without capturing your screen. SnapCord never performs background or periodic capture."
+                                       Foreground="{StaticResource TextSecondary}"
+                                       FontSize="12.5"
+                                       TextWrapping="Wrap"
+                                       Margin="24,8,0,0" />
+                        </StackPanel>
+                    </Border>
+
+                    <Border Style="{StaticResource CardBorderStyle}">
+                        <StackPanel>
+                            <TextBlock Text="INTEGRATION STATUS" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource TextMuted}" />
+                            <TextBlock Text="Not connected yet (Milestones M3–M5)" FontSize="15" FontWeight="SemiBold" Foreground="{StaticResource TextSecondary}" Margin="0,6,0,0" />
+                            <TextBlock Text="Device pairing (M3), centralized Discord bot commands (M4), and end-to-end remote screenshot delivery (M5) will connect here once implemented."
+                                       Foreground="{StaticResource TextMuted}"
+                                       FontSize="12.5"
+                                       TextWrapping="Wrap"
+                                       Margin="0,6,0,0" />
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </ScrollViewer>
+
+            <!-- 4. SETTINGS PANEL -->
+            <ScrollViewer x:Name="SettingsPanel" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
+                <StackPanel>
+                    <TextBlock Text="Settings" FontSize="24" FontWeight="SemiBold" />
+                    <TextBlock Text="Local storage locations and privacy defaults."
+                               Foreground="{StaticResource TextSecondary}"
+                               FontSize="13"
+                               Margin="0,4,0,20" />
+
+                    <Border Style="{StaticResource CardBorderStyle}" Margin="0,0,0,14">
+                        <StackPanel>
+                            <TextBlock Text="LOCAL CONFIGURATION FILES" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource TextMuted}" />
+                            <TextBlock x:Name="SettingsRegionPathText" FontFamily="Consolas" FontSize="12" Foreground="{StaticResource TextSecondary}" Margin="0,8,0,4" TextWrapping="Wrap" />
+                            <TextBlock x:Name="SettingsPrefsPathText" FontFamily="Consolas" FontSize="12" Foreground="{StaticResource TextSecondary}" TextWrapping="Wrap" />
+                            <TextBlock Text="No screenshots are saved to disk permanently by default. Device tokens added in M3 will be encrypted with Windows DPAPI (CurrentUser)."
+                                       Foreground="{StaticResource TextMuted}"
+                                       FontSize="12"
+                                       TextWrapping="Wrap"
+                                       Margin="0,10,0,0" />
+                        </StackPanel>
+                    </Border>
+
+                    <Border Style="{StaticResource CardBorderStyle}">
+                        <StackPanel>
+                            <TextBlock Text="UPCOMING DESKTOP OPTIONS (M6)" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource TextMuted}" />
+                            <TextBlock Text="Start with Windows, Minimize to System Tray, and multi-monitor mixed-DPI hardening are scheduled for Milestone 6."
+                                       Foreground="{StaticResource TextSecondary}"
+                                       FontSize="12.5"
+                                       TextWrapping="Wrap"
+                                       Margin="0,6,0,0" />
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </ScrollViewer>
+
+            <!-- 5. ABOUT PANEL -->
+            <ScrollViewer x:Name="AboutPanel" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
+                <StackPanel>
+                    <TextBlock Text="About SnapCord" FontSize="24" FontWeight="SemiBold" />
+                    <TextBlock Text="Version 0.1.0 — M1 Windows Screenshot Prototype"
+                               Foreground="{StaticResource TextSecondary}"
+                               FontSize="13"
+                               Margin="0,4,0,20" />
+
+                    <Border Style="{StaticResource CardBorderStyle}">
+                        <StackPanel>
+                            <TextBlock Text="SCREENSHOT-ONLY UTILITY" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource TextMuted}" />
+                            <TextBlock Text="SnapCord is a native Windows screenshot utility built with C# and WPF (.NET 8 LTS). It captures only the exact screen region you choose and contains no macro recording, input automation, game hooks, memory reading, OCR, or remote desktop control."
+                                       Foreground="{StaticResource TextSecondary}"
+                                       FontSize="13"
+                                       TextWrapping="Wrap"
+                                       Margin="0,8,0,0" />
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </ScrollViewer>
+        </Grid>
+    </Grid>
+</Window>
