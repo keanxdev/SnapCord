@@ -8,9 +8,9 @@ Milestones are executed strictly in order (`M0` through `M6`). Each milestone us
 |---|---|---|---|
 | **M0** — Project Foundation and Engineering Setup | `feat/m0-project-foundation` | Completed (Supabase CLI / pnpm install pending before M2) | Environment audit, monorepo, contracts, docs, GitHub/Supabase verification |
 | **M1** — Windows Screenshot Prototype | `feat/m1-screenshot-prototype` | Completed | Native WPF app, selection overlay, physical-pixel capture, PNG preview |
-| **M2** — Website and Discord Account Authentication | `feat/m2-website-auth` | Code Complete (Remote Supabase push & live OAuth verification pending CLI/credentials) | React website, Supabase Discord OAuth2, `profiles` migration + RLS, dashboard |
-| **M3** — Device Pairing and Backend Connection | `feat/m3-device-pairing` | Completed (Remote Supabase push pending correct org login) | Pairing codes, DPAPI storage, Fastify API, WSS hub, heartbeat, revocation |
-| **M4** — Discord Bot and Commands | `feat/m4-discord-bot` | Not Started | Centralized Discord.js bot, `/screenshot` & `/status`, guild/channel auth, rate limits |
+| **M2** — Website and Discord Account Authentication | `feat/m2-website-auth` | Completed (Migration applied remotely) | React website, Supabase Discord OAuth2, `profiles` migration + RLS, dashboard |
+| **M3** — Device Pairing and Backend Connection | `feat/m3-device-pairing` | Completed (Migration applied remotely) | Pairing codes, DPAPI storage, Fastify API, WSS hub, heartbeat, revocation |
+| **M4** — Discord Bot and Commands | `feat/m4-discord-bot` | Completed (Migration applied remotely) | Centralized Discord.js bot, `/screenshot` & `/status`, guild/channel auth, rate limits |
 | **M5** — Complete Screenshot Integration | `feat/m5-screenshot-integration` | Not Started | End-to-end Discord -> Backend -> Desktop -> PNG upload -> Discord attachment |
 | **M6** — Hardening, Testing, Packaging, and Release | `feat/m6-release-hardening` | Not Started | Multi-monitor & mixed-DPI, tray polish, security audit, Windows installer, v1.0 |
 
@@ -73,11 +73,14 @@ Milestones are executed strictly in order (`M0` through `M6`). Each milestone us
 
 ## M4 — Discord Bot and Commands
 
-### Planned Deliverables
-- Author migrations for `discord_guilds` and `discord_channels`
-- Integrate Discord.js into `apps/server` (centralized official bot)
-- Register `/screenshot` and `/status` slash commands
-- Enforce Discord User ID verification, authorized guild/channel checks, device liveness, consent check, request timeout, and per-user/per-device rate limits
+### Deliverables
+- [x] Verify remote Supabase project `kixofatnvkympeijukpf` is dedicated and empty, and apply M2, M3, and M4 additive migrations (`supabase db push --remote`)
+- [x] Author `discord_guilds` and `discord_channels` migration with strict RLS (`supabase/migrations/20261217000003_create_discord_guilds_and_channels.sql`)
+- [x] Integrate centralized official Discord.js v14 bot (`DiscordBotService`, minimal `GatewayIntentBits.Guilds` intent) into `apps/server`
+- [x] Register `/screenshot` and `/status` slash commands via Discord REST API (no user-supplied bot tokens)
+- [x] Enforce immutable Discord User ID lookup, authorized guild/channel verification, paired device & live WSS check, local consent check, saved region check, and per-user/per-device sliding-window rate limits
+- [x] Wire guild/channel authorization REST endpoints (`GET/PUT/DELETE /api/v1/discord/guilds`) and Dashboard UI (`apps/web`)
+- [x] Verify with automated Vitest tests covering all `/screenshot` and `/status` authorization, error, and rate-limit paths
 
 ---
 

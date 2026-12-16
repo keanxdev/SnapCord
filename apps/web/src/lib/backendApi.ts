@@ -1,4 +1,8 @@
-import type { CreatePairingCodeResponse, DeviceSummary } from "@snapcord/contracts";
+import type {
+  AuthorizedGuildSummary,
+  CreatePairingCodeResponse,
+  DeviceSummary,
+} from "@snapcord/contracts";
 import { webEnv } from "./env";
 
 function getApiBase(): string {
@@ -62,4 +66,50 @@ export async function revokeUserDevice(
     },
   );
   return data.device;
+}
+
+export async function fetchAuthorizedGuilds(
+  accessToken: string,
+): Promise<AuthorizedGuildSummary[]> {
+  const data = await apiRequest<{ guilds: AuthorizedGuildSummary[] }>(
+    "/api/v1/discord/guilds",
+    accessToken,
+  );
+  return data.guilds;
+}
+
+export async function authorizeDiscordChannel(
+  accessToken: string,
+  guildId: string,
+  channelId: string,
+  guildName?: string,
+): Promise<AuthorizedGuildSummary> {
+  const data = await apiRequest<{ guild: AuthorizedGuildSummary }>(
+    `/api/v1/discord/guilds/${encodeURIComponent(guildId)}`,
+    accessToken,
+    {
+      method: "PUT",
+      body: JSON.stringify({
+        channelId,
+        ...(guildName ? { guildName } : {}),
+      }),
+    },
+  );
+  return data.guild;
+}
+
+export async function removeAuthorizedDiscordChannel(
+  accessToken: string,
+  guildId: string,
+  channelId: string,
+): Promise<void> {
+  await fetch(
+    `${getApiBase()}/api/v1/discord/guilds/${encodeURIComponent(guildId)}/channels/${encodeURIComponent(channelId)}`,
+    {
+      method: "DELETE",
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+      },
+    },
+  );
 }
