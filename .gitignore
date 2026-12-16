@@ -1,0 +1,50 @@
+# Dependencies
+node_modules/
+.pnpm-store/
+
+# Environment variables (NEVER commit real secrets)
+.env
+.env.local
+.env.*.local
+!.env.example
+
+# Build outputs (JS/TS)
+dist/
+build/
+.vite/
+.turbo/
+*.tsbuildinfo
+
+# .NET / WPF build outputs
+[Bb]in/
+[Oo]bj/
+[Ll]og/
+[Ll]ogs/
+*.user
+*.suo
+*.cache
+.vs/
+TestResults/
+*.nupkg
+
+# Supabase local temp
+supabase/.temp/
+supabase/.branches/
+
+# OS & Editor files
+.DS_Store
+Thumbs.db
+Desktop.ini
+*.swp
+*.swo
+.idea/
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
+
+# Temporary captures & test artifacts
+*.png
+!docs/**/*.png
+!apps/web/public/**/*.png
+tmp/
+temp/
