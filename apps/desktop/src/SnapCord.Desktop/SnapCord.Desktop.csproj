@@ -27,9 +27,6 @@
 
   <ItemGroup>
     <Resource Include="Assets\SnapCord.ico" />
-    <Content Include="Assets\SnapCord.ico">
-      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-    </Content>
   </ItemGroup>
 
   <ItemGroup>

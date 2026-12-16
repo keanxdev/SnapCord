@@ -68,10 +68,12 @@ public sealed class TrayIconService : IDisposable
     {
         try
         {
-            string iconPath = Path.Combine(AppContext.BaseDirectory, "Assets", "SnapCord.ico");
-            if (File.Exists(iconPath))
+            var resourceInfo = System.Windows.Application.GetResourceStream(
+                new Uri("pack://application:,,,/Assets/SnapCord.ico"));
+            if (resourceInfo?.Stream is not null)
             {
-                return new Icon(iconPath);
+                using Stream stream = resourceInfo.Stream;
+                return new Icon(stream);
             }
         }
         catch
