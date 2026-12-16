@@ -4,6 +4,9 @@
   "private": true,
   "description": "SnapCord website, Discord OAuth2 sign-in, and device management dashboard",
   "type": "module",
+  "engines": {
+    "node": "24.x"
+  },
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",

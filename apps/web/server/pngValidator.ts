@@ -1,4 +1,11 @@
-import { SCREENSHOT_LIMITS } from "@snapcord/contracts";
+export const SCREENSHOT_LIMITS = {
+  MIN_WIDTH_PX: 16,
+  MIN_HEIGHT_PX: 16,
+  MAX_WIDTH_PX: 7680,
+  MAX_HEIGHT_PX: 4320,
+  MAX_UPLOAD_BYTES: 8 * 1024 * 1024,
+  ALLOWED_MIME_TYPES: ["image/png"] as const,
+} as const;
 
 const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 const IHDR_TAG = Buffer.from("IHDR", "ascii");
