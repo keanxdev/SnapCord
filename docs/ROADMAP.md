@@ -9,7 +9,7 @@ Milestones are executed strictly in order (`M0` through `M6`). Each milestone us
 | **M0** — Project Foundation and Engineering Setup | `feat/m0-project-foundation` | Completed (Supabase CLI / pnpm install pending before M2) | Environment audit, monorepo, contracts, docs, GitHub/Supabase verification |
 | **M1** — Windows Screenshot Prototype | `feat/m1-screenshot-prototype` | Completed | Native WPF app, selection overlay, physical-pixel capture, PNG preview |
 | **M2** — Website and Discord Account Authentication | `feat/m2-website-auth` | Code Complete (Remote Supabase push & live OAuth verification pending CLI/credentials) | React website, Supabase Discord OAuth2, `profiles` migration + RLS, dashboard |
-| **M3** — Device Pairing and Backend Connection | `feat/m3-device-pairing` | Not Started | Pairing codes, DPAPI storage, Fastify API, WSS hub, heartbeat, revocation |
+| **M3** — Device Pairing and Backend Connection | `feat/m3-device-pairing` | Completed (Remote Supabase push pending correct org login) | Pairing codes, DPAPI storage, Fastify API, WSS hub, heartbeat, revocation |
 | **M4** — Discord Bot and Commands | `feat/m4-discord-bot` | Not Started | Centralized Discord.js bot, `/screenshot` & `/status`, guild/channel auth, rate limits |
 | **M5** — Complete Screenshot Integration | `feat/m5-screenshot-integration` | Not Started | End-to-end Discord -> Backend -> Desktop -> PNG upload -> Discord attachment |
 | **M6** — Hardening, Testing, Packaging, and Release | `feat/m6-release-hardening` | Not Started | Multi-monitor & mixed-DPI, tray polish, security audit, Windows installer, v1.0 |
@@ -60,12 +60,14 @@ Milestones are executed strictly in order (`M0` through `M6`). Each milestone us
 
 ## M3 — Device Pairing and Backend Connection
 
-### Planned Deliverables
-- Scaffold Fastify + `ws` backend in `apps/server`
-- Author migrations for `devices` and `device_pairing_codes` with RLS
-- Implement single-use expiring pairing code generation and redemption
-- Store desktop device token via Windows DPAPI and maintain authenticated outbound WSS with 20s heartbeat and reconnect backoff
-- Wire live online/offline status and device revocation in dashboard
+### Deliverables
+- [x] Install official Supabase CLI (`v3.6.0`) as workspace devDependency (`corepack pnpm exec supabase`)
+- [x] Author additive migration for `devices` and `device_pairing_codes` with strict RLS and column-level hash protection (`supabase/migrations/20261217000002_create_devices_and_pairing.sql`)
+- [x] Build Fastify REST API + `ws` authenticated desktop WebSocket hub in `apps/server` (pairing code generation, single-use redemption, device listing, instant revocation, token rotation, 20s heartbeat + timeout sweep)
+- [x] Implement Windows DPAPI (`DataProtectionScope.CurrentUser`) credential storage (`DpapiCredentialStore`) and outbound `ClientWebSocket` heartbeat/reconnect client (`BackendClientService`) in `apps/desktop`
+- [x] Wire live pairing code generation, device listing, and device unlinking in `apps/web` Dashboard
+- [x] Verify with automated Fastify + WebSocket integration tests, Windows DPAPI encryption tests, and full monorepo builds
+- [ ] **Pending user Supabase account switch:** Re-authenticate Supabase CLI (`corepack pnpm exec supabase login`) with the account owning `kixofatnvkympeijukpf` (current CLI session only sees `RecoverEase` / `kwsezszstdagzllbyjuk`), then inspect and push M2 + M3 migrations
 
 ---
 
