@@ -14,6 +14,7 @@
   - `20261217000001_create_profiles.sql` (`profiles` + Discord sync trigger + RLS)
   - `20261217000002_create_devices_and_pairing.sql` (`devices` + `device_pairing_codes` + RLS + column-level `device_token_hash` revoke)
   - `20261217000003_create_discord_guilds_and_channels.sql` (`discord_guilds` + `discord_channels` + RLS)
+  - `20261217000004_create_screenshot_requests.sql` (`screenshot_requests` metadata ledger + RLS; zero image bytes)
 
 ## 2. Planned Normalized Schema
 

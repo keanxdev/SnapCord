@@ -11,7 +11,7 @@ Milestones are executed strictly in order (`M0` through `M6`). Each milestone us
 | **M2** — Website and Discord Account Authentication | `feat/m2-website-auth` | Completed (Migration applied remotely) | React website, Supabase Discord OAuth2, `profiles` migration + RLS, dashboard |
 | **M3** — Device Pairing and Backend Connection | `feat/m3-device-pairing` | Completed (Migration applied remotely) | Pairing codes, DPAPI storage, Fastify API, WSS hub, heartbeat, revocation |
 | **M4** — Discord Bot and Commands | `feat/m4-discord-bot` | Completed (Migration applied remotely) | Centralized Discord.js bot, `/screenshot` & `/status`, guild/channel auth, rate limits |
-| **M5** — Complete Screenshot Integration | `feat/m5-screenshot-integration` | Not Started | End-to-end Discord -> Backend -> Desktop -> PNG upload -> Discord attachment |
+| **M5** — Complete Screenshot Integration | `feat/m5-screenshot-integration` | Completed (Migration applied remotely) | End-to-end Discord -> Backend -> Desktop -> PNG upload -> Discord attachment |
 | **M6** — Hardening, Testing, Packaging, and Release | `feat/m6-release-hardening` | Not Started | Multi-monitor & mixed-DPI, tray polish, security audit, Windows installer, v1.0 |
 
 ---
@@ -86,11 +86,13 @@ Milestones are executed strictly in order (`M0` through `M6`). Each milestone us
 
 ## M5 — Complete Screenshot Integration
 
-### Planned Deliverables
-- Author migration for `screenshot_requests`
-- Connect `/screenshot` -> backend request ledger -> desktop WSS `capture.request`
-- Enforce local `Allow Remote Screenshots` gate on desktop
-- Upload PNG over authenticated HTTPS, validate request ID / MIME / dimensions / size, deliver ephemeral Discord attachment, and discard temporary bytes
+### Deliverables
+- [x] Author and apply `screenshot_requests` metadata-only migration with RLS (`supabase/migrations/20261217000004_create_screenshot_requests.sql`)
+- [x] Build `CaptureCoordinator` and `pngValidator` (`apps/server/src/capture/`) enforcing single-use request IDs, device ownership, PNG magic-byte/dimension/8 MiB size validation, duplicate/replay rejection, and bounded timeouts
+- [x] Wire WSS `capture.request` / `capture.started` / `capture.failed` and authenticated `POST /api/v1/captures/:requestId/upload` into `DeviceHub` and Fastify
+- [x] Connect `DiscordCommandHandler` -> `CaptureCoordinator` -> ephemeral Discord PNG attachment delivery with immediate buffer release
+- [x] Implement on-demand capture, strict local `Allow Remote Screenshots` gate, and authenticated HTTPS PNG upload in `apps/desktop` (`BackendClientService` + `MainWindow`)
+- [x] Verify end-to-end flow, cross-device spoofing rejection, invalid PNG rejection, duplicate upload rejection, and `PERMISSION_DISABLED` path via automated Vitest integration tests
 
 ---
 
