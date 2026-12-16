@@ -46,5 +46,6 @@ Desktop.ini
 *.png
 !docs/**/*.png
 !apps/web/public/**/*.png
+!assets/branding/**/*.png
 tmp/
 temp/

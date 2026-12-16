@@ -361,5 +361,182 @@ export async function buildServer(deps: ServerDependencies): Promise<BuiltServer
     },
   );
 
+  // 10. Authenticated desktop HTTPS polling endpoint (compatible with PR #8 desktop client)
+  app.get("/api/v1/devices/poll", async (req, reply) => {
+    const token = extractBearerToken(req);
+    if (!token) {
+      return reply.code(401).send({
+        error: { code: "UNAUTHORIZED", message: "Missing device bearer token." },
+      });
+    }
+
+    const device = await deps.repo.findDeviceByTokenHash(hashSecret(token));
+    if (!device || device.status === "revoked") {
+      return reply.code(401).send({
+        error: { code: "UNAUTHORIZED", message: "Invalid or revoked device token." },
+      });
+    }
+
+    const nowIso = new Date().toISOString();
+    const clientVersion = String(req.headers["x-snapcord-client-version"] ?? device.clientVersion ?? "1.0.0");
+    const remoteEnabled = String(req.headers["x-snapcord-remote-enabled"] ?? "false").toLowerCase() === "true";
+    const hasRegion = String(req.headers["x-snapcord-has-region"] ?? "false").toLowerCase() === "true";
+
+    deviceHub.recordHttpPoll(device.id);
+    await deps.repo.recordHeartbeat(device.id, {
+      clientVersion,
+      remoteScreenshotsEnabled: remoteEnabled,
+      hasSavedRegion: hasRegion,
+      heartbeatAt: nowIso,
+    });
+
+    const pendingMsg = deviceHub.claimPendingPollRequest(device.id);
+    const pendingRequest =
+      pendingMsg && pendingMsg.type === "capture.request"
+        ? {
+            requestId: pendingMsg.requestId,
+            region: pendingMsg.region,
+            expiresAt: pendingMsg.expiresAt,
+          }
+        : null;
+
+    return reply.send({
+      serverTime: nowIso,
+      nextPollMs: 3000,
+      pendingRequest,
+    });
+  });
+
+  // 11. Short-lived signed upload URL for HTTPS-polling desktop clients
+  app.post<{ Params: { requestId: string } }>(
+    "/api/v1/captures/:requestId/upload-url",
+    async (req, reply) => {
+      const token = extractBearerToken(req);
+      if (!token) {
+        return reply.code(401).send({
+          error: { code: "UNAUTHORIZED", message: "Missing device bearer token." },
+        });
+      }
+
+      const device = await deps.repo.findDeviceByTokenHash(hashSecret(token));
+      if (!device || device.status === "revoked") {
+        return reply.code(401).send({
+          error: { code: "UNAUTHORIZED", message: "Invalid or revoked device token." },
+        });
+      }
+
+      const issued = captureCoordinator.issueUploadToken(req.params.requestId, device.id);
+      if (!issued.ok) {
+        return reply.code(issued.statusCode).send({
+          error: { code: issued.code, message: issued.message },
+        });
+      }
+
+      const protocol = req.protocol || "http";
+      const host = req.headers.host || `localhost:${deps.config.port}`;
+      const uploadUrl = `${protocol}://${host}/api/v1/captures/${encodeURIComponent(req.params.requestId)}/upload-put?token=${encodeURIComponent(issued.token)}`;
+
+      return reply.send({
+        requestId: req.params.requestId,
+        uploadUrl,
+        storagePath: `local/${req.params.requestId}.png`,
+        maxBytes: SCREENSHOT_LIMITS.MAX_UPLOAD_BYTES,
+      });
+    },
+  );
+
+  // 12. Signed PUT upload target for HTTPS-polling desktop clients
+  app.put<{ Params: { requestId: string }; Querystring: { token?: string } }>(
+    "/api/v1/captures/:requestId/upload-put",
+    async (req, reply) => {
+      const uploadToken = req.query.token ?? "";
+      if (!Buffer.isBuffer(req.body)) {
+        return reply.code(415).send({
+          error: { code: "UNSUPPORTED_MEDIA_TYPE", message: "Expected Content-Type: image/png." },
+        });
+      }
+
+      const staged = captureCoordinator.stageUploadByToken(
+        req.params.requestId,
+        uploadToken,
+        req.body,
+      );
+      if (!staged.ok) {
+        return reply.code(staged.statusCode).send({
+          error: { code: staged.code, message: staged.message },
+        });
+      }
+
+      return reply.code(200).send({ ok: true });
+    },
+  );
+
+  // 13. Complete staged PNG upload and deliver to Discord
+  app.post<{ Params: { requestId: string } }>(
+    "/api/v1/captures/:requestId/complete",
+    async (req, reply) => {
+      const token = extractBearerToken(req);
+      if (!token) {
+        return reply.code(401).send({
+          error: { code: "UNAUTHORIZED", message: "Missing device bearer token." },
+        });
+      }
+
+      const device = await deps.repo.findDeviceByTokenHash(hashSecret(token));
+      if (!device || device.status === "revoked") {
+        return reply.code(401).send({
+          error: { code: "UNAUTHORIZED", message: "Invalid or revoked device token." },
+        });
+      }
+
+      const outcome = await captureCoordinator.completeStagedUpload(req.params.requestId, device.id);
+      if (!outcome.ok) {
+        return reply.code(outcome.statusCode).send({
+          error: { code: outcome.code, message: outcome.message },
+        });
+      }
+
+      return reply.send({
+        requestId: req.params.requestId,
+        width: outcome.width,
+        height: outcome.height,
+        mimeType: "image/png",
+      });
+    },
+  );
+
+  // 14. Report desktop capture failure over HTTPS polling
+  app.post<{ Params: { requestId: string }; Body: { code?: string; message?: string } }>(
+    "/api/v1/captures/:requestId/fail",
+    async (req, reply) => {
+      const token = extractBearerToken(req);
+      if (!token) {
+        return reply.code(401).send({
+          error: { code: "UNAUTHORIZED", message: "Missing device bearer token." },
+        });
+      }
+
+      const device = await deps.repo.findDeviceByTokenHash(hashSecret(token));
+      if (!device || device.status === "revoked") {
+        return reply.code(401).send({
+          error: { code: "UNAUTHORIZED", message: "Invalid or revoked device token." },
+        });
+      }
+
+      const code = (req.body?.code ?? "CAPTURE_FAILED") as
+        | "PERMISSION_DISABLED"
+        | "NO_REGION_SELECTED"
+        | "MONITOR_UNAVAILABLE"
+        | "CAPTURE_FAILED"
+        | "UPLOAD_FAILED"
+        | "REQUEST_EXPIRED"
+        | "INVALID_REQUEST";
+      const message = req.body?.message ?? "Capture failed on desktop client.";
+
+      await captureCoordinator.handleCaptureFailed(req.params.requestId, device.id, code, message);
+      return reply.code(200).send({ ok: true });
+    },
+  );
+
   return { app, deviceHub, captureCoordinator };
 }

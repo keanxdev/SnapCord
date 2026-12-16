@@ -5,6 +5,7 @@ import { Footer } from "./components/Footer";
 import { LandingPage } from "./pages/LandingPage";
 import { DashboardPage } from "./pages/DashboardPage";
 import { DownloadPage } from "./pages/DownloadPage";
+import { TutorialPage } from "./pages/TutorialPage";
 import { AuthCallbackPage } from "./pages/AuthCallbackPage";
 
 export function App() {
@@ -16,6 +17,7 @@ export function App() {
           <div className="flex-1">
             <Routes>
               <Route path="/" element={<LandingPage />} />
+              <Route path="/guide" element={<TutorialPage />} />
               <Route path="/dashboard" element={<DashboardPage />} />
               <Route path="/download" element={<DownloadPage />} />
               <Route path="/auth/callback" element={<AuthCallbackPage />} />

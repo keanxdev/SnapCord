@@ -1,37 +1,46 @@
 @import "tailwindcss";
 
 :root {
-  /* Warm cream / off-white foundation with restrained charcoal and espresso accents */
-  --bg-page: #faf7f2;
+  /* SnapCord AAA Palette — Obsidian Ink, Warm Alabaster & Luminous Amber-Copper */
+  --bg-page: #f7f6f2;
   --bg-surface: #ffffff;
-  --bg-subtle: #f3ede3;
-  --bg-inset: #ece4d8;
+  --bg-subtle: #efede7;
+  --bg-inset: #e7e3da;
+  --bg-obsidian: #111318;
+  --bg-obsidian-elevated: #1a1d25;
 
-  --text-primary: #1f1a16;
-  --text-secondary: #5a5047;
-  --text-muted: #7a6f64;
+  --text-primary: #111318;
+  --text-secondary: #4b505c;
+  --text-muted: #6c7280;
+  --text-on-dark: #f8fafc;
+  --text-on-dark-muted: #9ca3af;
 
-  --border-soft: #e4dbd0;
-  --border-strong: #cfc2b2;
+  --border-soft: #e4e1d9;
+  --border-strong: #cfc9be;
+  --border-dark: #272b36;
 
-  --accent-primary: #4a3728;
-  --accent-primary-hover: #36271c;
-  --accent-warm: #b45309;
+  --accent-primary: #111318;
+  --accent-primary-hover: #242834;
+  --accent-warm: #d97706;
+  --accent-warm-bright: #f59e0b;
   --accent-warm-soft: #fef3c7;
 
-  --status-success: #166534;
-  --status-success-bg: #dcfce7;
+  --status-success: #047857;
+  --status-success-bg: #d1fae5;
   --status-warning: #92400e;
   --status-warning-bg: #fef3c7;
-  --status-danger: #991b1b;
+  --status-danger: #b91c1c;
   --status-danger-bg: #fee2e2;
 
-  --font-sans: "Instrument Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --shadow-card: 0 1px 2px rgba(17, 19, 24, 0.04), 0 8px 24px -12px rgba(17, 19, 24, 0.08);
+  --shadow-elevated: 0 18px 40px -16px rgba(17, 19, 24, 0.22);
+
+  --font-sans: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
 
-  --radius-sm: 6px;
-  --radius-md: 10px;
-  --radius-lg: 14px;
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
 }
 
 @layer base {
@@ -42,7 +51,7 @@
     color: var(--text-primary);
     font-family: var(--font-sans);
     font-size: 16px;
-    line-height: 1.55;
+    line-height: 1.6;
     -webkit-font-smoothing: antialiased;
   }
 
@@ -53,7 +62,7 @@
     overflow-wrap: break-word;
     min-width: 0;
     color: var(--text-primary);
-    letter-spacing: -0.02em;
+    letter-spacing: -0.025em;
   }
 
   code,
@@ -68,6 +77,38 @@
     outline: 2px solid var(--accent-warm);
     outline-offset: 2px;
   }
+}
+
+.snap-grid-backdrop {
+  background-image: radial-gradient(rgba(17, 19, 24, 0.09) 1px, transparent 1px);
+  background-size: 24px 24px;
+}
+
+.snap-card {
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-card);
+}
+
+.snap-btn-primary {
+  background-color: var(--accent-primary);
+  color: var(--text-on-dark);
+  transition: background-color 150ms ease, transform 150ms ease;
+}
+
+.snap-btn-primary:hover:not(:disabled) {
+  background-color: var(--accent-primary-hover);
+}
+
+.snap-btn-accent {
+  background-color: var(--accent-warm);
+  color: #ffffff;
+  transition: background-color 150ms ease, transform 150ms ease;
+}
+
+.snap-btn-accent:hover:not(:disabled) {
+  background-color: #b45309;
 }
 
 @media (prefers-reduced-motion: reduce) {

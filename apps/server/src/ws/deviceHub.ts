@@ -62,6 +62,8 @@ interface ConnectedDeviceSocket {
 export class DeviceHub {
   private readonly wss = new WebSocketServer({ noServer: true });
   private readonly connections = new Map<string, ConnectedDeviceSocket>();
+  private readonly httpPollSeenMs = new Map<string, number>();
+  private readonly pendingPollRequests = new Map<string, ServerToDesktopMessage>();
   private sweepTimer: NodeJS.Timeout | null = null;
   private captureSink: CaptureEventSink | null = null;
 
@@ -74,13 +76,31 @@ export class DeviceHub {
     this.captureSink = sink;
   }
 
+  recordHttpPoll(deviceId: string): void {
+    this.httpPollSeenMs.set(deviceId, Date.now());
+  }
+
+  claimPendingPollRequest(deviceId: string): ServerToDesktopMessage | null {
+    const msg = this.pendingPollRequests.get(deviceId) ?? null;
+    if (msg) {
+      this.pendingPollRequests.delete(deviceId);
+    }
+    return msg;
+  }
+
   sendToDevice(deviceId: string, message: ServerToDesktopMessage): boolean {
     const conn = this.connections.get(deviceId);
-    if (!conn || conn.socket.readyState !== WebSocket.OPEN) {
-      return false;
+    if (conn && conn.socket.readyState === WebSocket.OPEN) {
+      conn.socket.send(JSON.stringify(message));
+      return true;
     }
-    conn.socket.send(JSON.stringify(message));
-    return true;
+
+    if (this.isDeviceConnected(deviceId)) {
+      this.pendingPollRequests.set(deviceId, message);
+      return true;
+    }
+
+    return false;
   }
 
   start(): void {
@@ -110,7 +130,11 @@ export class DeviceHub {
 
   isDeviceConnected(deviceId: string): boolean {
     const conn = this.connections.get(deviceId);
-    return conn !== undefined && conn.socket.readyState === WebSocket.OPEN;
+    if (conn !== undefined && conn.socket.readyState === WebSocket.OPEN) {
+      return true;
+    }
+    const lastPoll = this.httpPollSeenMs.get(deviceId);
+    return lastPoll !== undefined && Date.now() - lastPoll <= this.heartbeatTimeoutMs;
   }
 
   async handleUpgrade(req: IncomingMessage, socket: Duplex, head: Buffer): Promise<void> {
@@ -146,6 +170,8 @@ export class DeviceHub {
   }
 
   disconnectDevice(deviceId: string, code = 4001, reason = "Device credentials revoked"): void {
+    this.httpPollSeenMs.delete(deviceId);
+    this.pendingPollRequests.delete(deviceId);
     const existing = this.connections.get(deviceId);
     if (!existing) return;
     this.connections.delete(deviceId);

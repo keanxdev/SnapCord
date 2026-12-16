@@ -20,6 +20,7 @@ DisableProgramGroupPage=yes
 PrivilegesRequired=lowest
 OutputDir=..\dist\installer
 OutputBaseFilename=SnapCord-Setup-{#MyAppVersion}-win-x64
+SetupIconFile=..\src\SnapCord.Desktop\Assets\SnapCord.ico
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern

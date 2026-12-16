@@ -132,8 +132,7 @@ export class DiscordCommandHandler {
       return {
         ephemeral: true,
         errorCode: "UNAUTHORIZED_CHANNEL",
-        content:
-          "This server or channel is not authorized for your SnapCord account. Authorize this server and channel in your SnapCord dashboard.",
+        content: `This server or channel is not authorized for your SnapCord account. Authorize **Server ID:** \`${ctx.guildId}\` and **Channel ID:** \`${ctx.channelId}\` in your SnapCord dashboard.`,
       };
     }
 
