@@ -1,0 +1,14 @@
+{
+  "name": "@snapcord/web",
+  "version": "0.1.0",
+  "private": true,
+  "description": "SnapCord website and dashboard (React + TypeScript + Vite + Tailwind CSS — implemented in M2)",
+  "type": "module",
+  "scripts": {
+    "dev": "echo \"@snapcord/web: web application scaffolded in M2\"",
+    "build": "echo \"@snapcord/web: web application scaffolded in M2\"",
+    "typecheck": "echo \"@snapcord/web: web application scaffolded in M2\"",
+    "test": "echo \"@snapcord/web: web application scaffolded in M2\"",
+    "lint": "echo \"@snapcord/web: web application scaffolded in M2\""
+  }
+}
