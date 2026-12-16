@@ -4,7 +4,9 @@ using System.Text.Json.Serialization;
 namespace SnapCord.Core.Storage;
 
 public sealed record LocalPreferences(
-    [property: JsonPropertyName("allowRemoteScreenshots")] bool AllowRemoteScreenshots = false);
+    [property: JsonPropertyName("allowRemoteScreenshots")] bool AllowRemoteScreenshots = false,
+    [property: JsonPropertyName("minimizeToTray")] bool MinimizeToTray = true,
+    [property: JsonPropertyName("startWithWindows")] bool StartWithWindows = false);
 
 /// <summary>
 /// Stores non-sensitive local application preferences.
@@ -31,18 +33,18 @@ public sealed class PreferencesStore
     {
         if (!File.Exists(FilePath))
         {
-            return new LocalPreferences(AllowRemoteScreenshots: false);
+            return new LocalPreferences();
         }
 
         try
         {
             string json = File.ReadAllText(FilePath);
             return JsonSerializer.Deserialize<LocalPreferences>(json, JsonOptions)
-                ?? new LocalPreferences(AllowRemoteScreenshots: false);
+                ?? new LocalPreferences();
         }
         catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException)
         {
-            return new LocalPreferences(AllowRemoteScreenshots: false);
+            return new LocalPreferences();
         }
     }
 
