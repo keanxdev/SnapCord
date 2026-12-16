@@ -153,6 +153,36 @@ export function TutorialPage() {
         </div>
       </div>
 
+      {/* Visual Walkthrough Diagrams */}
+      <section className="mt-10 grid gap-6">
+        <figure className="snap-card overflow-hidden p-4">
+          <img
+            src="/guide-steps-1-3.jpg"
+            alt="SnapCord Steps 1 to 3: Extract ZIP, Allow Windows SmartScreen, and Paste Pairing Code"
+            className="w-full rounded-xl border object-cover"
+            style={{ borderColor: "var(--border-soft)" }}
+          />
+          <figcaption className="mt-3 text-xs font-medium" style={{ color: "var(--text-secondary)" }}>
+            Steps 01–03: Extract <code>SnapCord-v1.0.0-win-x64.zip</code>, click{" "}
+            <strong>More info → Run anyway</strong> if Windows SmartScreen appears, and paste your
+            pairing code into SnapCord.
+          </figcaption>
+        </figure>
+
+        <figure className="snap-card overflow-hidden p-4">
+          <img
+            src="/guide-steps-4-6.jpg"
+            alt="SnapCord Steps 4 to 6: Select and Save Screen Area, Enable Remote Consent, and Run /screenshot in Discord"
+            className="w-full rounded-xl border object-cover"
+            style={{ borderColor: "var(--border-soft)" }}
+          />
+          <figcaption className="mt-3 text-xs font-medium" style={{ color: "var(--text-secondary)" }}>
+            Steps 04–06: Draw &amp; save your capture box, toggle <strong>Allow Remote Screenshots</strong>{" "}
+            ON, and run <code>/screenshot</code> in your authorized Discord channel.
+          </figcaption>
+        </figure>
+      </section>
+
       {/* 5 Step Cards */}
       <ol className="mt-10 space-y-5">
         {GUIDE_STEPS.map((step) => {
