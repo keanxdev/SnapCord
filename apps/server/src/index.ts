@@ -3,12 +3,16 @@ import { createClient } from "@supabase/supabase-js";
 import { loadServerConfig } from "./config.js";
 import { SupabaseUserAuthVerifier } from "./auth/userAuth.js";
 import { SupabaseDeviceRepository } from "./store/deviceStore.js";
+import { SupabaseDiscordRepository } from "./store/discordStore.js";
+import { SlidingWindowRateLimiter } from "./discord/rateLimiter.js";
+import { DiscordCommandHandler } from "./discord/commandHandler.js";
+import { DiscordBotService } from "./discord/botService.js";
 import { buildServer } from "./app.js";
 
 async function main() {
   const config = loadServerConfig();
 
-  if (!config.supabaseUrl || !config.supabaseServiceRoleKey || config.supabaseServiceRoleKey.startsWith("REPLACE_WITH_")) {
+  if (!config.supabaseUrl || !config.supabaseServiceRoleKey) {
     console.error(
       "Missing SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY in apps/server/.env. Refusing to start.",
     );
@@ -22,10 +26,43 @@ async function main() {
     },
   });
 
-  const { app } = await buildServer({
+  const deviceRepo = new SupabaseDeviceRepository(supabase);
+  const discordRepo = new SupabaseDiscordRepository(supabase);
+
+  const { app, deviceHub } = await buildServer({
     config,
-    repo: new SupabaseDeviceRepository(supabase),
+    repo: deviceRepo,
+    discordRepo,
     authVerifier: new SupabaseUserAuthVerifier(supabase),
+  });
+
+  let botService: DiscordBotService | null = null;
+  if (config.discordBotToken && config.discordClientId) {
+    const rateLimiter = new SlidingWindowRateLimiter(
+      config.rateLimitMaxRequests,
+      config.rateLimitWindowSeconds * 1000,
+    );
+    const commandHandler = new DiscordCommandHandler({
+      discordRepo,
+      deviceRepo,
+      isDeviceOnline: (deviceId) => deviceHub.isDeviceConnected(deviceId),
+      rateLimiter,
+    });
+    botService = new DiscordBotService(
+      { botToken: config.discordBotToken, clientId: config.discordClientId },
+      commandHandler,
+    );
+    await botService.start();
+  } else {
+    console.warn(
+      "DISCORD_BOT_TOKEN or DISCORD_CLIENT_ID not configured — Discord bot disabled until configured.",
+    );
+  }
+
+  app.addHook("onClose", async () => {
+    if (botService) {
+      await botService.stop();
+    }
   });
 
   await app.listen({ port: config.port, host: config.host });

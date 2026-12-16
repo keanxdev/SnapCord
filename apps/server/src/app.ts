@@ -14,6 +14,10 @@ import {
 } from "./crypto/tokens.js";
 import type { IUserAuthVerifier } from "./auth/userAuth.js";
 import { toDeviceSummary, type IDeviceRepository } from "./store/deviceStore.js";
+import {
+  InMemoryDiscordRepository,
+  type IDiscordRepository,
+} from "./store/discordStore.js";
 import { DeviceHub } from "./ws/deviceHub.js";
 
 const RedeemPairingBodySchema = z.object({
@@ -22,9 +26,17 @@ const RedeemPairingBodySchema = z.object({
   clientVersion: z.string().trim().min(1).max(32),
 });
 
+const AuthorizeGuildBodySchema = z.object({
+  guildName: z.string().trim().max(100).optional(),
+  channelId: z.string().trim().regex(/^\d{15,22}$/, "Invalid Discord channel snowflake ID"),
+});
+
+const SnowflakeParamSchema = z.string().trim().regex(/^\d{15,22}$/, "Invalid Discord snowflake ID");
+
 export interface ServerDependencies {
   config: ServerConfig;
   repo: IDeviceRepository;
+  discordRepo?: IDiscordRepository;
   authVerifier: IUserAuthVerifier;
 }
 
@@ -50,6 +62,8 @@ export async function buildServer(deps: ServerDependencies): Promise<BuiltServer
     methods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
     allowedHeaders: ["Authorization", "Content-Type"],
   });
+
+  const discordRepo = deps.discordRepo ?? new InMemoryDiscordRepository();
 
   const deviceHub = new DeviceHub(
     deps.repo,
@@ -216,6 +230,64 @@ export async function buildServer(deps: ServerDependencies): Promise<BuiltServer
         deviceId: updated.id,
         deviceToken: newToken,
       });
+    },
+  );
+
+  // 6. List user's authorized Discord guilds and channels (M4)
+  app.get("/api/v1/discord/guilds", async (req, reply) => {
+    const userId = await requireUser(req, reply);
+    if (!userId) return;
+
+    const guilds = await discordRepo.listAuthorizedGuilds(userId);
+    return reply.send({ guilds });
+  });
+
+  // 7. Authorize a Discord server + channel for the authenticated user (M4)
+  app.put<{ Params: { guildId: string } }>(
+    "/api/v1/discord/guilds/:guildId",
+    async (req, reply) => {
+      const userId = await requireUser(req, reply);
+      if (!userId) return;
+
+      const guildCheck = SnowflakeParamSchema.safeParse(req.params.guildId);
+      const bodyCheck = AuthorizeGuildBodySchema.safeParse(req.body);
+      if (!guildCheck.success || !bodyCheck.success) {
+        return reply.code(400).send({
+          error: {
+            code: "INVALID_REQUEST",
+            message: "Valid numeric Discord Server ID and Channel ID are required.",
+          },
+        });
+      }
+
+      const guild = await discordRepo.authorizeGuildChannel(
+        userId,
+        guildCheck.data,
+        bodyCheck.data.guildName ?? null,
+        bodyCheck.data.channelId,
+      );
+      return reply.send({ guild });
+    },
+  );
+
+  // 8. Remove an authorized Discord channel (M4)
+  app.delete<{ Params: { guildId: string; channelId: string } }>(
+    "/api/v1/discord/guilds/:guildId/channels/:channelId",
+    async (req, reply) => {
+      const userId = await requireUser(req, reply);
+      if (!userId) return;
+
+      const removed = await discordRepo.removeAuthorizedChannel(
+        userId,
+        req.params.guildId,
+        req.params.channelId,
+      );
+      if (!removed) {
+        return reply.code(404).send({
+          error: { code: "CHANNEL_NOT_FOUND", message: "Authorized channel not found." },
+        });
+      }
+      return reply.code(204).send();
     },
   );
 

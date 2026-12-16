@@ -7,16 +7,13 @@
 - **Project URL:** `https://kixofatnvkympeijukpf.supabase.co`
 - **Dashboard:** `https://supabase.com/dashboard/project/kixofatnvkympeijukpf`
 
-### Pre-Migration Inspection Status (M0)
+### Remote Inspection & Migration Status
 
-> **Status: Pending Remote Inspection**
-> During M0, the `supabase` CLI was not yet installed locally, and the Supabase MCP server returned `MCP error -32600: You do not have permission to perform this action` for `kixofatnvkympeijukpf`.
->
-> **Required before M2 migrations:**
-> 1. Install the official Supabase CLI.
-> 2. Authenticate (`supabase login`) and link (`supabase link --project-ref kixofatnvkympeijukpf`).
-> 3. Inspect existing tables, migrations, RLS policies, and Auth providers.
-> 4. If the database is shared with another application, prefix all SnapCord tables with `snapcord_` (e.g., `snapcord_profiles`). If confirmed dedicated and empty, use the standard table names below.
+- **Verified Dedicated Empty Database:** Inspected remote Supabase project `SnapCord` (`kixofatnvkympeijukpf`) via Supabase CLI `v3.6.0` (`supabase inspect db table-stats --remote` -> 0 pre-existing tables).
+- **Applied Additive Migrations:**
+  - `20261217000001_create_profiles.sql` (`profiles` + Discord sync trigger + RLS)
+  - `20261217000002_create_devices_and_pairing.sql` (`devices` + `device_pairing_codes` + RLS + column-level `device_token_hash` revoke)
+  - `20261217000003_create_discord_guilds_and_channels.sql` (`discord_guilds` + `discord_channels` + RLS)
 
 ## 2. Planned Normalized Schema
 

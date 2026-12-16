@@ -16,6 +16,7 @@
     "@fastify/cors": "^11.0.1",
     "@snapcord/contracts": "workspace:*",
     "@supabase/supabase-js": "^2.49.4",
+    "discord.js": "^14.18.0",
     "dotenv": "^16.4.7",
     "fastify": "^5.2.2",
     "ws": "^8.18.1",

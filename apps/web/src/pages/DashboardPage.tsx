@@ -1,6 +1,10 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import type { CreatePairingCodeResponse, DeviceSummary } from "@snapcord/contracts";
+import type {
+  AuthorizedGuildSummary,
+  CreatePairingCodeResponse,
+  DeviceSummary,
+} from "@snapcord/contracts";
 import {
   AlertTriangle,
   Bot,
@@ -13,7 +17,14 @@ import {
   User as UserIcon,
 } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
-import { createPairingCode, fetchUserDevices, revokeUserDevice } from "../lib/backendApi";
+import {
+  authorizeDiscordChannel,
+  createPairingCode,
+  fetchAuthorizedGuilds,
+  fetchUserDevices,
+  removeAuthorizedDiscordChannel,
+  revokeUserDevice,
+} from "../lib/backendApi";
 import { extractDiscordIdentity } from "../lib/discordIdentity";
 import { webEnv } from "../lib/env";
 
@@ -38,16 +49,28 @@ export function DashboardPage() {
   const [pairingBusy, setPairingBusy] = useState(false);
   const [copiedCode, setCopiedCode] = useState(false);
 
+  const [guilds, setGuilds] = useState<AuthorizedGuildSummary[]>([]);
+  const [guildIdInput, setGuildIdInput] = useState("");
+  const [guildNameInput, setGuildNameInput] = useState("");
+  const [channelIdInput, setChannelIdInput] = useState("");
+  const [discordBusy, setDiscordBusy] = useState(false);
+  const [discordError, setDiscordError] = useState<string | null>(null);
+
   const loadDevices = useCallback(async () => {
     if (!session?.access_token) {
       setDevices([]);
+      setGuilds([]);
       return;
     }
     setDevicesLoading(true);
     setDevicesError(null);
     try {
-      const list = await fetchUserDevices(session.access_token);
-      setDevices(list);
+      const [deviceList, guildList] = await Promise.all([
+        fetchUserDevices(session.access_token),
+        fetchAuthorizedGuilds(session.access_token),
+      ]);
+      setDevices(deviceList);
+      setGuilds(guildList);
     } catch (err) {
       setDevicesError(
         err instanceof Error
@@ -98,6 +121,42 @@ export function DashboardPage() {
       setCopiedCode(true);
     } catch {
       setCopiedCode(false);
+    }
+  };
+
+  const handleAuthorizeChannel = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!session?.access_token) return;
+    setDiscordBusy(true);
+    setDiscordError(null);
+    try {
+      await authorizeDiscordChannel(
+        session.access_token,
+        guildIdInput.trim(),
+        channelIdInput.trim(),
+        guildNameInput.trim() || undefined,
+      );
+      setGuildIdInput("");
+      setGuildNameInput("");
+      setChannelIdInput("");
+      await loadDevices();
+    } catch (err) {
+      setDiscordError(
+        err instanceof Error ? err.message : "Failed to authorize Discord channel.",
+      );
+    } finally {
+      setDiscordBusy(false);
+    }
+  };
+
+  const handleRemoveChannel = async (guildId: string, channelId: string) => {
+    if (!session?.access_token) return;
+    setDiscordError(null);
+    try {
+      await removeAuthorizedDiscordChannel(session.access_token, guildId, channelId);
+      await loadDevices();
+    } catch (err) {
+      setDiscordError(err instanceof Error ? err.message : "Failed to remove channel.");
     }
   };
 
@@ -433,48 +492,133 @@ export function DashboardPage() {
             <Bot className="h-4 w-4" style={{ color: "var(--text-muted)" }} aria-hidden="true" />
           </div>
 
-          <dl className="mt-5 space-y-2.5 text-sm">
-            <div className="flex justify-between">
-              <dt style={{ color: "var(--text-secondary)" }}>Official bot status</dt>
-              <dd style={{ color: "var(--text-muted)" }}>Not connected (M4)</dd>
-            </div>
-            <div className="flex justify-between">
-              <dt style={{ color: "var(--text-secondary)" }}>Authorized server</dt>
-              <dd style={{ color: "var(--text-muted)" }}>None configured</dd>
-            </div>
-            <div className="flex justify-between">
-              <dt style={{ color: "var(--text-secondary)" }}>Authorized channel</dt>
-              <dd style={{ color: "var(--text-muted)" }}>None configured</dd>
-            </div>
-          </dl>
+          {discordError && (
+            <p
+              role="alert"
+              className="mt-4 rounded-lg px-3 py-2 text-xs"
+              style={{
+                backgroundColor: "var(--status-danger-bg)",
+                color: "var(--status-danger)",
+              }}
+            >
+              {discordError}
+            </p>
+          )}
 
-          <p className="mt-4 text-xs" style={{ color: "var(--text-muted)" }}>
-            Once the centralized Discord bot launches in Milestone 4, invite it to your server with
-            minimal permissions (View Channels, Send Messages, Attach Files) and authorize a
-            specific channel here.
-          </p>
+          {guilds.length === 0 ? (
+            <p className="mt-4 text-sm" style={{ color: "var(--text-secondary)" }}>
+              No authorized Discord server/channel configured yet. Add a Discord Server ID and
+              Channel ID below to allow <code>/screenshot</code> there.
+            </p>
+          ) : (
+            <ul className="mt-4 space-y-2.5">
+              {guilds.map((g) => (
+                <li
+                  key={g.id}
+                  className="rounded-lg border p-3 text-xs"
+                  style={{
+                    backgroundColor: "var(--bg-subtle)",
+                    borderColor: "var(--border-soft)",
+                  }}
+                >
+                  <p className="font-semibold">
+                    {g.guildName || "Discord Server"} (<code>{g.guildId}</code>)
+                  </p>
+                  <div className="mt-2 flex flex-wrap gap-2">
+                    {g.channels.map((c) => (
+                      <span
+                        key={c.id}
+                        className="inline-flex items-center gap-1.5 rounded-md border px-2 py-1"
+                        style={{
+                          backgroundColor: "var(--bg-surface)",
+                          borderColor: "var(--border-soft)",
+                        }}
+                      >
+                        <code>#{c.channelId}</code>
+                        <button
+                          type="button"
+                          onClick={() => void handleRemoveChannel(g.guildId, c.channelId)}
+                          className="font-semibold cursor-pointer"
+                          style={{ color: "var(--status-danger)" }}
+                          aria-label={`Remove channel ${c.channelId}`}
+                        >
+                          ×
+                        </button>
+                      </span>
+                    ))}
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
 
-          <div className="mt-5">
-            {webEnv.discordBotInviteUrl ? (
+          <form onSubmit={(e) => void handleAuthorizeChannel(e)} className="mt-4 space-y-2.5">
+            <div className="grid gap-2.5 sm:grid-cols-2">
+              <input
+                type="text"
+                placeholder="Discord Server ID"
+                value={guildIdInput}
+                onChange={(e) => setGuildIdInput(e.target.value)}
+                required
+                className="rounded-lg border px-3 py-2 text-xs"
+                style={{
+                  backgroundColor: "var(--bg-page)",
+                  borderColor: "var(--border-soft)",
+                }}
+              />
+              <input
+                type="text"
+                placeholder="Discord Channel ID"
+                value={channelIdInput}
+                onChange={(e) => setChannelIdInput(e.target.value)}
+                required
+                className="rounded-lg border px-3 py-2 text-xs"
+                style={{
+                  backgroundColor: "var(--bg-page)",
+                  borderColor: "var(--border-soft)",
+                }}
+              />
+            </div>
+            <div className="flex flex-wrap items-center gap-2.5">
+              <input
+                type="text"
+                placeholder="Server name (optional)"
+                value={guildNameInput}
+                onChange={(e) => setGuildNameInput(e.target.value)}
+                className="flex-1 rounded-lg border px-3 py-2 text-xs"
+                style={{
+                  backgroundColor: "var(--bg-page)",
+                  borderColor: "var(--border-soft)",
+                }}
+              />
+              <button
+                type="submit"
+                disabled={discordBusy}
+                className="rounded-lg px-4 py-2 text-xs font-semibold cursor-pointer disabled:opacity-50"
+                style={{ backgroundColor: "var(--accent-primary)", color: "#ffffff" }}
+              >
+                {discordBusy ? "Saving..." : "Authorize Channel"}
+              </button>
+            </div>
+          </form>
+
+          {webEnv.discordBotInviteUrl && (
+            <div className="mt-4 border-t pt-3" style={{ borderColor: "var(--border-soft)" }}>
               <a
                 href={webEnv.discordBotInviteUrl}
                 target="_blank"
                 rel="noreferrer"
-                className="inline-block rounded-lg border px-4 py-2 text-xs font-semibold"
+                className="inline-block rounded-lg border px-3.5 py-1.5 text-xs font-semibold"
                 style={{
                   backgroundColor: "var(--bg-subtle)",
                   borderColor: "var(--border-strong)",
                   color: "var(--text-primary)",
                 }}
               >
-                Invite SnapCord Bot
+                Invite Official SnapCord Bot
               </a>
-            ) : (
-              <span className="text-xs" style={{ color: "var(--text-muted)" }}>
-                Bot invite URL will be published in Milestone 4.
-              </span>
-            )}
-          </div>
+            </div>
+          )}
         </section>
 
         {/* 4. Screenshot Settings Card */}
