@@ -1,0 +1,21 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <UseWPF>true</UseWPF>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <AssemblyName>SnapCord</AssemblyName>
+    <RootNamespace>SnapCord.Desktop</RootNamespace>
+    <Version>0.1.0</Version>
+    <Product>SnapCord</Product>
+    <Description>Screenshot-only Windows desktop utility with Discord remote screenshot integration</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\SnapCord.Core\SnapCord.Core.csproj" />
+  </ItemGroup>
+
+</Project>

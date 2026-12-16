@@ -52,3 +52,19 @@ This document records significant technical decisions, alternatives considered, 
 - **Context:** Website, backend, and shared TypeScript contracts benefit from shared types, while the WPF client uses standard `.NET` tooling.
 - **Decision:** Use `pnpm` workspaces for `apps/web`, `apps/server`, and `packages/contracts`, and keep `apps/desktop` in the same Git repository managed by its own `.sln`/`.csproj`.
 - **Known Limitation (M0):** `pnpm` is not yet installed in the local shell (`corepack` is present via Node.js v24.14.0). Users/devs need to enable `corepack` or install `pnpm` before running workspace commands.
+
+---
+
+## ADR-006: Win32 GDI `BitBlt` Capture Engine Behind `IScreenCaptureService` (M1)
+
+- **Status:** Accepted (M1)
+- **Context:** M1 requires deterministic, overlay-free physical-pixel capture of any selected rectangle on Windows, encoded to PNG with exact dimensions, zero external capture drivers, and zero game injection or window hooking.
+- **Decision:** Implement `GdiScreenCaptureService` using Win32 GDI (`GetDC(IntPtr.Zero)` + `CreateCompatibleDC` + `CreateCompatibleBitmap` + `BitBlt(SRCCOPY)` + WPF `PngBitmapEncoder`) behind the `IScreenCaptureService` interface.
+- **Alternatives Considered:**
+  - *`Windows.Graphics.Capture` (WGC):* Session-based WinRT API; requires WinRT projection packages and displays a yellow capture border on older Windows 10/11 builds unless borderless flags are allowed. Better suited for continuous video capture than one-shot region snapshots.
+  - *DXGI Desktop Duplication:* Requires managing D3D11 devices, staging textures, and `DXGI_ERROR_ACCESS_LOST` recovery. Higher complexity for single-frame snapshots.
+- **Known Limitations:**
+  - Exclusive fullscreen Direct3D/Vulkan surfaces or DRM-protected windows may capture as black frames (standard Windows desktop capture behavior without hooks/injection).
+  - HDR tone-mapping may appear washed out on HDR-enabled displays under GDI capture.
+  - Because the capture engine is abstracted behind `IScreenCaptureService`, a DXGI/WGC fallback can be added in M6 if needed without changing UI or backend contracts.
+

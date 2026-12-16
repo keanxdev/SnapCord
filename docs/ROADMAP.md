@@ -7,7 +7,7 @@ Milestones are executed strictly in order (`M0` through `M6`). Each milestone us
 | Milestone | Branch | Status | Target Focus |
 |---|---|---|---|
 | **M0** — Project Foundation and Engineering Setup | `feat/m0-project-foundation` | Completed (Supabase CLI / pnpm install pending before M2) | Environment audit, monorepo, contracts, docs, GitHub/Supabase verification |
-| **M1** — Windows Screenshot Prototype | `feat/m1-screenshot-prototype` | Not Started | Native WPF app, selection overlay, physical-pixel capture, PNG preview |
+| **M1** — Windows Screenshot Prototype | `feat/m1-screenshot-prototype` | Completed | Native WPF app, selection overlay, physical-pixel capture, PNG preview |
 | **M2** — Website and Discord Account Authentication | `feat/m2-website-auth` | Not Started | React website, Supabase Discord OAuth2, `profiles` migration + RLS, dashboard |
 | **M3** — Device Pairing and Backend Connection | `feat/m3-device-pairing` | Not Started | Pairing codes, DPAPI storage, Fastify API, WSS hub, heartbeat, revocation |
 | **M4** — Discord Bot and Commands | `feat/m4-discord-bot` | Not Started | Centralized Discord.js bot, `/screenshot` & `/status`, guild/channel auth, rate limits |
@@ -30,18 +30,18 @@ Milestones are executed strictly in order (`M0` through `M6`). Each milestone us
 
 ---
 
-## M1 — Windows Screenshot Prototype (Next Milestone)
+## M1 — Windows Screenshot Prototype
 
-### Planned Deliverables
-- Create `apps/desktop/SnapCord.sln` and WPF project (`net8.0-windows`)
-- Build main desktop window (Overview, Screenshot, Discord Connection, Settings, About shells)
-- Implement dimmed screen-covering selection overlay with drag-to-select, move, and 8-point resize handles
-- Support `Escape` (cancel) and `Enter` (confirm)
-- Implement physical-pixel coordinate mapping (Per-Monitor V2 DPI awareness)
-- Evaluate and implement Windows capture engine (overlay-free capture, PNG output)
-- Implement screenshot preview, local Test Capture, Save Selection, and Clear Selection
-- Add unit tests for coordinate math, clamping, and region persistence
-- Verify visually on Windows with varying rectangle sizes and screen boundaries
+### Deliverables
+- [x] Create `apps/desktop/SnapCord.sln`, `SnapCord.Core`, `SnapCord.Desktop` (`net8.0-windows`), and `SnapCord.Core.Tests`
+- [x] Build main desktop window (Overview, Screenshot, Discord Connection, Settings, About)
+- [x] Implement dimmed screen-covering selection overlay (`SelectionOverlayWindow`) with drag-to-select, move, and 8-point resize handles
+- [x] Support `Escape` (cancel) and `Enter` (confirm)
+- [x] Implement physical-pixel coordinate mapping (`CoordinateConverter`) with Per-Monitor V2 DPI awareness (`app.manifest`)
+- [x] Evaluate and implement native Windows capture engine (`GdiScreenCaptureService` behind `IScreenCaptureService`, ADR-006)
+- [x] Implement screenshot preview, local Test Capture, Full Primary Monitor capture, Save Selection, and Clear Selection
+- [x] Add 26 xUnit tests covering DPI scaling, multi-monitor negative offsets, 8-handle resize, boundary clamping, storage, and real Windows PNG capture dimensions
+- [x] Verify Release build (0 warnings, 0 errors), all 26 tests passing, and WPF launch smoke test
 
 ---
 

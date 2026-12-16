@@ -42,19 +42,29 @@ WPF renders in device-independent pixels (DIPs, 96 DPI base), whereas screen cap
 - M1 converts WPF logical coordinates using the monitor's exact DPI transform (`PresentationSource.FromVisual(window).CompositionTarget.TransformToDevice`) and clamps selections to monitor bounds.
 - Multi-monitor negative coordinates, mixed-DPI layouts, monitor disconnection, and resolution changes are designed into the data model in M1 and fully hardened in M6.
 
-## 5. Capture Engine Evaluation (M1)
+## 5. Capture Engine Evaluation & Choice (M1)
 
-During M1, evaluate and document the selected Windows capture API:
+M1 evaluated three native Windows capture APIs (zero game injection, memory reading, or window hooking):
 
 | API | Strengths | Limitations / Notes |
 |---|---|---|
-| **GDI `BitBlt`** | Simple, deterministic single-frame capture, broad Windows compatibility, low overhead for arbitrary screen rectangles | May return black frames for exclusive fullscreen D3D or DRM-protected surfaces; requires careful DPI/virtual-screen coordinate math |
+| **GDI `BitBlt` (Selected for M1)** | Simple, deterministic single-frame capture of arbitrary physical-pixel rectangles (including negative multi-monitor coordinates), zero extra NuGet packages, no capture border | May return black frames for exclusive fullscreen D3D or DRM-protected surfaces; HDR displays may appear washed out |
 | **DXGI Desktop Duplication** | GPU-accelerated, high compatibility with desktop composition | Higher complexity; requires D3D11 device lifecycle and handling `DXGI_ERROR_ACCESS_LOST` on mode changes |
 | **`Windows.Graphics.Capture` (WGC)** | Modern WinRT capture API, compositor-integrated | Session-based (displays yellow capture border on older Windows builds unless borderless flag is supported/allowed); requires Windows SDK projection |
 
-M1 will select the cleanest, most reliable native API that requires **zero** game injection, memory reading, or window hooking, and record the choice in [`docs/DECISIONS.md`](DECISIONS.md).
+**Implementation:** `GdiScreenCaptureService` implements `IScreenCaptureService` in `apps/desktop/src/SnapCord.Desktop/Services/GdiScreenCaptureService.cs`, with strict `finally`-block GDI handle cleanup. See ADR-006 in [`docs/DECISIONS.md`](DECISIONS.md).
 
-## 6. Build & Test Commands (Starting in M1)
+## 6. Project Structure & Build Commands
+
+```text
+apps/desktop/
+  SnapCord.sln
+  src/
+    SnapCord.Core/          # Pure models, DPI CoordinateConverter, SelectionGeometry, RegionStore, PreferencesStore
+    SnapCord.Desktop/       # WPF app, app.manifest (PerMonitorV2), SelectionOverlayWindow, GdiScreenCaptureService, MainWindow
+  tests/
+    SnapCord.Core.Tests/    # xUnit unit tests (DPI, geometry, storage) + real Windows PNG capture tests
+```
 
 ```powershell
 dotnet build apps/desktop/SnapCord.sln
