@@ -47,7 +47,8 @@ public partial class MainWindow : Window
             BackendUrlTextBox.Text = _backendClient.Credentials.BackendUrl;
             _backendClient.StartConnectionLoop(
                 () => _preferences.AllowRemoteScreenshots,
-                () => _savedRegion is not null);
+                () => _savedRegion is not null,
+                HandleRemoteCaptureRequestAsync);
         }
 
         Closed += (_, _) => _backendClient.Dispose();
@@ -322,7 +323,8 @@ public partial class MainWindow : Window
             ShowPairingFeedback("Device paired and encrypted via Windows DPAPI. Establishing WebSocket connection...");
             _backendClient.StartConnectionLoop(
                 () => _preferences.AllowRemoteScreenshots,
-                () => _savedRegion is not null);
+                () => _savedRegion is not null,
+                HandleRemoteCaptureRequestAsync);
         }
         catch (Exception ex)
         {
@@ -370,6 +372,43 @@ public partial class MainWindow : Window
     {
         PairingFeedbackText.Text = message;
         PairingFeedbackText.Visibility = Visibility.Visible;
+    }
+
+    private Task<DesktopCaptureOutcome> HandleRemoteCaptureRequestAsync()
+    {
+        // Re-check consent & saved region locally on the UI thread before touching GDI capture
+        return Dispatcher.InvokeAsync(() =>
+        {
+            if (!_preferences.AllowRemoteScreenshots)
+            {
+                return new DesktopCaptureOutcome(
+                    false, null, "PERMISSION_DISABLED", "Remote screenshots are disabled on this PC.");
+            }
+
+            if (_savedRegion is null)
+            {
+                return new DesktopCaptureOutcome(
+                    false, null, "NO_REGION_SELECTED", "No screenshot region is saved on this PC.");
+            }
+
+            IReadOnlyList<MonitorInfo> monitors = _monitorService.GetMonitors();
+            RegionValidationResult validation = CoordinateConverter.ValidateAgainstMonitors(_savedRegion, monitors);
+            if (!validation.IsValid)
+            {
+                return new DesktopCaptureOutcome(
+                    false, null, "MONITOR_UNAVAILABLE", validation.ErrorMessage ?? "Saved monitor is unavailable.");
+            }
+
+            try
+            {
+                CaptureResult result = _captureService.CaptureRegion(_savedRegion);
+                return new DesktopCaptureOutcome(true, result);
+            }
+            catch (Exception ex)
+            {
+                return new DesktopCaptureOutcome(false, null, "CAPTURE_FAILED", ex.Message);
+            }
+        }).Task;
     }
 
     private void ShowBanner(string message)

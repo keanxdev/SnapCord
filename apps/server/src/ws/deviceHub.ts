@@ -4,7 +4,9 @@ import { WebSocket, WebSocketServer } from "ws";
 import { z } from "zod";
 import {
   WS_PROTOCOL_VERSION,
+  type CaptureFailureCode,
   type DeviceHeartbeatAckMessage,
+  type ServerToDesktopMessage,
 } from "@snapcord/contracts";
 import { hashSecret } from "../crypto/tokens.js";
 import type { IDeviceRepository } from "../store/deviceStore.js";
@@ -18,6 +20,38 @@ const HeartbeatSchema = z.object({
   sentAt: z.string().min(1),
 });
 
+const CaptureStartedSchema = z.object({
+  type: z.literal("capture.started"),
+  version: z.literal(WS_PROTOCOL_VERSION),
+  requestId: z.string().min(1),
+});
+
+const CaptureFailedSchema = z.object({
+  type: z.literal("capture.failed"),
+  version: z.literal(WS_PROTOCOL_VERSION),
+  requestId: z.string().min(1),
+  code: z.enum([
+    "PERMISSION_DISABLED",
+    "NO_REGION_SELECTED",
+    "MONITOR_UNAVAILABLE",
+    "CAPTURE_FAILED",
+    "UPLOAD_FAILED",
+    "REQUEST_EXPIRED",
+    "INVALID_REQUEST",
+  ]),
+  message: z.string().max(300),
+});
+
+export interface CaptureEventSink {
+  handleCaptureStarted(requestId: string, deviceId: string): Promise<void>;
+  handleCaptureFailed(
+    requestId: string,
+    deviceId: string,
+    code: CaptureFailureCode,
+    message: string,
+  ): Promise<void>;
+}
+
 interface ConnectedDeviceSocket {
   deviceId: string;
   userId: string;
@@ -29,11 +63,25 @@ export class DeviceHub {
   private readonly wss = new WebSocketServer({ noServer: true });
   private readonly connections = new Map<string, ConnectedDeviceSocket>();
   private sweepTimer: NodeJS.Timeout | null = null;
+  private captureSink: CaptureEventSink | null = null;
 
   constructor(
     private readonly repo: IDeviceRepository,
     private readonly heartbeatTimeoutMs: number,
   ) {}
+
+  setCaptureEventSink(sink: CaptureEventSink): void {
+    this.captureSink = sink;
+  }
+
+  sendToDevice(deviceId: string, message: ServerToDesktopMessage): boolean {
+    const conn = this.connections.get(deviceId);
+    if (!conn || conn.socket.readyState !== WebSocket.OPEN) {
+      return false;
+    }
+    conn.socket.send(JSON.stringify(message));
+    return true;
+  }
 
   start(): void {
     if (this.sweepTimer) return;
@@ -166,6 +214,23 @@ export class DeviceHub {
       if (conn.socket.readyState === WebSocket.OPEN) {
         conn.socket.send(JSON.stringify(ack));
       }
+      return;
+    }
+
+    const started = CaptureStartedSchema.safeParse(parsedJson);
+    if (started.success && this.captureSink) {
+      await this.captureSink.handleCaptureStarted(started.data.requestId, conn.deviceId);
+      return;
+    }
+
+    const failed = CaptureFailedSchema.safeParse(parsedJson);
+    if (failed.success && this.captureSink) {
+      await this.captureSink.handleCaptureFailed(
+        failed.data.requestId,
+        conn.deviceId,
+        failed.data.code,
+        failed.data.message,
+      );
     }
   }
 

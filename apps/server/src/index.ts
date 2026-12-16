@@ -4,6 +4,7 @@ import { loadServerConfig } from "./config.js";
 import { SupabaseUserAuthVerifier } from "./auth/userAuth.js";
 import { SupabaseDeviceRepository } from "./store/deviceStore.js";
 import { SupabaseDiscordRepository } from "./store/discordStore.js";
+import { SupabaseScreenshotRequestRepository } from "./store/captureStore.js";
 import { SlidingWindowRateLimiter } from "./discord/rateLimiter.js";
 import { DiscordCommandHandler } from "./discord/commandHandler.js";
 import { DiscordBotService } from "./discord/botService.js";
@@ -28,11 +29,13 @@ async function main() {
 
   const deviceRepo = new SupabaseDeviceRepository(supabase);
   const discordRepo = new SupabaseDiscordRepository(supabase);
+  const captureRepo = new SupabaseScreenshotRequestRepository(supabase);
 
-  const { app, deviceHub } = await buildServer({
+  const { app, deviceHub, captureCoordinator } = await buildServer({
     config,
     repo: deviceRepo,
     discordRepo,
+    captureRepo,
     authVerifier: new SupabaseUserAuthVerifier(supabase),
   });
 
@@ -47,6 +50,7 @@ async function main() {
       deviceRepo,
       isDeviceOnline: (deviceId) => deviceHub.isDeviceConnected(deviceId),
       rateLimiter,
+      onAuthorizedScreenshot: (dispatch) => captureCoordinator.executeCapture(dispatch),
     });
     botService = new DiscordBotService(
       { botToken: config.discordBotToken, clientId: config.discordClientId },

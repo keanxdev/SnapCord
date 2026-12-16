@@ -1,9 +1,10 @@
 import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from "fastify";
 import cors from "@fastify/cors";
 import { z } from "zod";
-import type {
-  CreatePairingCodeResponse,
-  RedeemPairingCodeResponse,
+import {
+  SCREENSHOT_LIMITS,
+  type CreatePairingCodeResponse,
+  type RedeemPairingCodeResponse,
 } from "@snapcord/contracts";
 import type { ServerConfig } from "./config.js";
 import {
@@ -13,6 +14,11 @@ import {
   normalizePairingCode,
 } from "./crypto/tokens.js";
 import type { IUserAuthVerifier } from "./auth/userAuth.js";
+import { CaptureCoordinator } from "./capture/captureCoordinator.js";
+import {
+  InMemoryScreenshotRequestRepository,
+  type IScreenshotRequestRepository,
+} from "./store/captureStore.js";
 import { toDeviceSummary, type IDeviceRepository } from "./store/deviceStore.js";
 import {
   InMemoryDiscordRepository,
@@ -37,12 +43,14 @@ export interface ServerDependencies {
   config: ServerConfig;
   repo: IDeviceRepository;
   discordRepo?: IDiscordRepository;
+  captureRepo?: IScreenshotRequestRepository;
   authVerifier: IUserAuthVerifier;
 }
 
 export interface BuiltServer {
   app: FastifyInstance;
   deviceHub: DeviceHub;
+  captureCoordinator: CaptureCoordinator;
 }
 
 function extractBearerToken(req: FastifyRequest): string | null {
@@ -64,18 +72,35 @@ export async function buildServer(deps: ServerDependencies): Promise<BuiltServer
   });
 
   const discordRepo = deps.discordRepo ?? new InMemoryDiscordRepository();
+  const captureRepo = deps.captureRepo ?? new InMemoryScreenshotRequestRepository();
 
   const deviceHub = new DeviceHub(
     deps.repo,
     deps.config.heartbeatTimeoutSeconds * 1000,
   );
+  const captureCoordinator = new CaptureCoordinator(
+    captureRepo,
+    (deviceId, msg) => deviceHub.sendToDevice(deviceId, msg),
+    deps.config.captureRequestTtlSeconds * 1000,
+  );
+  deviceHub.setCaptureEventSink(captureCoordinator);
   deviceHub.start();
+
+  // Accept raw PNG uploads up to MAX_UPLOAD_BYTES
+  app.addContentTypeParser(
+    "image/png",
+    { parseAs: "buffer", bodyLimit: SCREENSHOT_LIMITS.MAX_UPLOAD_BYTES + 1024 },
+    (_req, body, done) => {
+      done(null, body);
+    },
+  );
 
   app.server.on("upgrade", (req, socket, head) => {
     void deviceHub.handleUpgrade(req, socket, head);
   });
 
   app.addHook("onClose", async () => {
+    captureCoordinator.dispose();
     await deviceHub.stop();
   });
 
@@ -291,5 +316,50 @@ export async function buildServer(deps: ServerDependencies): Promise<BuiltServer
     },
   );
 
-  return { app, deviceHub };
+  // 9. Authenticated PNG upload from Windows desktop client (M5)
+  app.post<{ Params: { requestId: string } }>(
+    "/api/v1/captures/:requestId/upload",
+    async (req, reply) => {
+      const token = extractBearerToken(req);
+      if (!token) {
+        return reply.code(401).send({
+          error: { code: "UNAUTHORIZED", message: "Missing device bearer token." },
+        });
+      }
+
+      const device = await deps.repo.findDeviceByTokenHash(hashSecret(token));
+      if (!device || device.status === "revoked") {
+        return reply.code(401).send({
+          error: { code: "UNAUTHORIZED", message: "Invalid or revoked device token." },
+        });
+      }
+
+      if (!Buffer.isBuffer(req.body)) {
+        return reply.code(415).send({
+          error: { code: "UNSUPPORTED_MEDIA_TYPE", message: "Expected Content-Type: image/png." },
+        });
+      }
+
+      const outcome = await captureCoordinator.handleUpload(
+        req.params.requestId,
+        device.id,
+        req.body,
+      );
+
+      if (!outcome.ok) {
+        return reply.code(outcome.statusCode).send({
+          error: { code: outcome.code, message: outcome.message },
+        });
+      }
+
+      return reply.code(200).send({
+        requestId: req.params.requestId,
+        width: outcome.width,
+        height: outcome.height,
+        mimeType: "image/png",
+      });
+    },
+  );
+
+  return { app, deviceHub, captureCoordinator };
 }
