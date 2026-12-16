@@ -103,13 +103,20 @@ export async function removeAuthorizedDiscordChannel(
   guildId: string,
   channelId: string,
 ): Promise<void> {
-  await fetch(
-    `${getApiBase()}/api/v1/discord/guilds/${encodeURIComponent(guildId)}/channels/${encodeURIComponent(channelId)}`,
-    {
-      method: "DELETE",
-      headers: {
-        Authorization: `Bearer ${accessToken}`,
-      },
-    },
+  await apiRequest<{ removed: boolean }>(
+    `/api/v1/discord/guilds/${encodeURIComponent(guildId)}/channels/${encodeURIComponent(channelId)}`,
+    accessToken,
+    { method: "DELETE" },
+  );
+}
+
+export async function removeAuthorizedDiscordGuild(
+  accessToken: string,
+  guildId: string,
+): Promise<void> {
+  await apiRequest<{ removed: boolean }>(
+    `/api/v1/discord/guilds/${encodeURIComponent(guildId)}`,
+    accessToken,
+    { method: "DELETE" },
   );
 }
