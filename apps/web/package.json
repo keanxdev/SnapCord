@@ -2,13 +2,35 @@
   "name": "@snapcord/web",
   "version": "0.1.0",
   "private": true,
-  "description": "SnapCord website and dashboard (React + TypeScript + Vite + Tailwind CSS — implemented in M2)",
+  "description": "SnapCord website, Discord OAuth2 sign-in, and device management dashboard",
   "type": "module",
   "scripts": {
-    "dev": "echo \"@snapcord/web: web application scaffolded in M2\"",
-    "build": "echo \"@snapcord/web: web application scaffolded in M2\"",
-    "typecheck": "echo \"@snapcord/web: web application scaffolded in M2\"",
-    "test": "echo \"@snapcord/web: web application scaffolded in M2\"",
-    "lint": "echo \"@snapcord/web: web application scaffolded in M2\""
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "lint": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@snapcord/contracts": "workspace:*",
+    "@supabase/supabase-js": "^2.49.4",
+    "lucide-react": "^0.487.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "react-router-dom": "^7.4.1"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.1.1",
+    "@testing-library/jest-dom": "^6.6.3",
+    "@testing-library/react": "^16.2.0",
+    "@types/react": "^19.0.12",
+    "@types/react-dom": "^19.0.4",
+    "@vitejs/plugin-react": "^4.3.4",
+    "jsdom": "^26.0.0",
+    "tailwindcss": "^4.1.1",
+    "typescript": "^5.8.2",
+    "vite": "^6.2.5",
+    "vitest": "^3.1.1"
   }
 }

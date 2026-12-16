@@ -1,0 +1,419 @@
+import { Link } from "react-router-dom";
+import {
+  AlertTriangle,
+  Bot,
+  Camera,
+  Download,
+  Laptop,
+  LogOut,
+  RefreshCw,
+  User as UserIcon,
+} from "lucide-react";
+import { useAuth } from "../context/AuthContext";
+import { extractDiscordIdentity } from "../lib/discordIdentity";
+import { webEnv } from "../lib/env";
+
+export function DashboardPage() {
+  const {
+    user,
+    profile,
+    loading,
+    error,
+    profileWarning,
+    isConfigured,
+    signInWithDiscord,
+    signOut,
+    refreshProfile,
+  } = useAuth();
+
+  if (loading) {
+    return (
+      <main className="mx-auto max-w-6xl px-6 py-20">
+        <div
+          className="rounded-xl border p-8 text-center"
+          style={{
+            backgroundColor: "var(--bg-surface)",
+            borderColor: "var(--border-soft)",
+          }}
+        >
+          <p className="text-sm font-medium" style={{ color: "var(--text-secondary)" }}>
+            Loading your SnapCord session...
+          </p>
+        </div>
+      </main>
+    );
+  }
+
+  if (!isConfigured) {
+    return (
+      <main className="mx-auto max-w-3xl px-6 py-16">
+        <div
+          className="rounded-xl border p-8"
+          style={{
+            backgroundColor: "var(--bg-surface)",
+            borderColor: "var(--border-strong)",
+          }}
+        >
+          <div className="flex items-center gap-2.5" style={{ color: "var(--status-warning)" }}>
+            <AlertTriangle className="h-5 w-5" aria-hidden="true" />
+            <h1 className="text-xl font-bold">Supabase configuration required</h1>
+          </div>
+          <p className="mt-3 text-sm" style={{ color: "var(--text-secondary)" }}>
+            To enable Discord OAuth2 sign-in and account profiles, copy{" "}
+            <code>apps/web/.env.example</code> to <code>apps/web/.env.local</code> and provide your
+            publishable key for Supabase project <code>kixofatnvkympeijukpf</code>.
+          </p>
+        </div>
+      </main>
+    );
+  }
+
+  if (!user) {
+    return (
+      <main className="mx-auto max-w-lg px-6 py-20">
+        <div
+          className="rounded-xl border p-8 text-center"
+          style={{
+            backgroundColor: "var(--bg-surface)",
+            borderColor: "var(--border-soft)",
+          }}
+        >
+          <h1 className="text-2xl font-bold">Sign in to your SnapCord Dashboard</h1>
+          <p className="mt-3 text-sm" style={{ color: "var(--text-secondary)" }}>
+            Authenticate with Discord to manage your linked Windows PC, authorized Discord channels,
+            and screenshot settings.
+          </p>
+
+          {error && (
+            <p
+              role="alert"
+              className="mt-4 rounded-lg px-3 py-2 text-sm"
+              style={{
+                backgroundColor: "var(--status-danger-bg)",
+                color: "var(--status-danger)",
+              }}
+            >
+              {error}
+            </p>
+          )}
+
+          <button
+            type="button"
+            onClick={() => void signInWithDiscord()}
+            className="mt-6 rounded-lg px-5 py-2.5 text-sm font-semibold cursor-pointer"
+            style={{ backgroundColor: "var(--accent-primary)", color: "#ffffff" }}
+          >
+            Sign in with Discord
+          </button>
+        </div>
+      </main>
+    );
+  }
+
+  const fallbackIdentity = extractDiscordIdentity(user);
+  const displayName = profile?.discordUsername ?? fallbackIdentity?.discordUsername ?? "Discord User";
+  const discordUserId = profile?.discordUserId ?? fallbackIdentity?.discordUserId ?? "Unverified";
+  const avatarUrl = profile?.discordAvatar ?? fallbackIdentity?.discordAvatar ?? null;
+
+  return (
+    <main className="mx-auto max-w-6xl px-6 py-12">
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <h1 className="text-3xl font-bold">Dashboard</h1>
+          <p className="mt-1 text-sm" style={{ color: "var(--text-secondary)" }}>
+            Manage your Discord account, linked Windows desktop client, and screenshot settings.
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={() => void refreshProfile()}
+          className="inline-flex items-center gap-2 rounded-lg border px-3.5 py-2 text-sm font-medium cursor-pointer"
+          style={{
+            backgroundColor: "var(--bg-surface)",
+            borderColor: "var(--border-soft)",
+            color: "var(--text-primary)",
+          }}
+        >
+          <RefreshCw className="h-4 w-4" aria-hidden="true" />
+          <span>Refresh</span>
+        </button>
+      </div>
+
+      {profileWarning && (
+        <div
+          role="status"
+          className="mt-6 flex items-start gap-3 rounded-xl border p-4 text-sm"
+          style={{
+            backgroundColor: "var(--status-warning-bg)",
+            borderColor: "var(--border-strong)",
+            color: "var(--status-warning)",
+          }}
+        >
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+          <span>{profileWarning}</span>
+        </div>
+      )}
+
+      <div className="mt-8 grid gap-6 lg:grid-cols-2">
+        {/* 1. Account Card */}
+        <section
+          aria-labelledby="card-account"
+          className="rounded-xl border p-6"
+          style={{
+            backgroundColor: "var(--bg-surface)",
+            borderColor: "var(--border-soft)",
+          }}
+        >
+          <div className="flex items-center justify-between">
+            <h2 id="card-account" className="text-base font-semibold">
+              Account
+            </h2>
+            <UserIcon className="h-4 w-4" style={{ color: "var(--text-muted)" }} aria-hidden="true" />
+          </div>
+
+          <div className="mt-5 flex items-center gap-4">
+            {avatarUrl ? (
+              <img
+                src={avatarUrl}
+                alt={`${displayName} Discord avatar`}
+                className="h-14 w-14 rounded-full border object-cover"
+                style={{ borderColor: "var(--border-soft)" }}
+              />
+            ) : (
+              <div
+                className="flex h-14 w-14 items-center justify-center rounded-full text-lg font-bold"
+                style={{ backgroundColor: "var(--bg-inset)", color: "var(--accent-primary)" }}
+              >
+                {displayName.slice(0, 1).toUpperCase()}
+              </div>
+            )}
+
+            <div className="min-w-0">
+              <p className="truncate text-lg font-semibold">{displayName}</p>
+              <p className="text-xs" style={{ color: "var(--text-secondary)" }}>
+                Discord User ID: <code>{discordUserId}</code>
+              </p>
+              <p className="truncate text-xs" style={{ color: "var(--text-muted)" }}>
+                Account ID: <code>{user.id}</code>
+              </p>
+            </div>
+          </div>
+
+          <div className="mt-6 flex items-center justify-between border-t pt-4" style={{ borderColor: "var(--border-soft)" }}>
+            <span className="text-xs" style={{ color: "var(--text-muted)" }}>
+              Profile synced: {profile ? "Yes (RLS protected)" : "Pending migration"}
+            </span>
+            <button
+              type="button"
+              onClick={() => void signOut()}
+              className="inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold cursor-pointer"
+              style={{
+                backgroundColor: "var(--bg-subtle)",
+                borderColor: "var(--border-soft)",
+                color: "var(--text-primary)",
+              }}
+            >
+              <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Log out</span>
+            </button>
+          </div>
+        </section>
+
+        {/* 2. Device Card */}
+        <section
+          aria-labelledby="card-device"
+          className="rounded-xl border p-6"
+          style={{
+            backgroundColor: "var(--bg-surface)",
+            borderColor: "var(--border-soft)",
+          }}
+        >
+          <div className="flex items-center justify-between">
+            <h2 id="card-device" className="text-base font-semibold">
+              Linked Windows PC
+            </h2>
+            <Laptop className="h-4 w-4" style={{ color: "var(--text-muted)" }} aria-hidden="true" />
+          </div>
+
+          <dl className="mt-5 space-y-2.5 text-sm">
+            <div className="flex justify-between">
+              <dt style={{ color: "var(--text-secondary)" }}>Paired device</dt>
+              <dd className="font-medium">No PC linked yet</dd>
+            </div>
+            <div className="flex justify-between">
+              <dt style={{ color: "var(--text-secondary)" }}>Connection status</dt>
+              <dd style={{ color: "var(--text-muted)" }}>Offline</dd>
+            </div>
+            <div className="flex justify-between">
+              <dt style={{ color: "var(--text-secondary)" }}>Last connection</dt>
+              <dd style={{ color: "var(--text-muted)" }}>Never</dd>
+            </div>
+          </dl>
+
+          <p className="mt-4 text-xs" style={{ color: "var(--text-muted)" }}>
+            Expiring pairing codes, live WebSocket status, and device unlinking activate in
+            Milestone 3.
+          </p>
+
+          <div className="mt-5 flex flex-wrap gap-2.5">
+            <button
+              type="button"
+              disabled
+              className="rounded-lg px-4 py-2 text-xs font-semibold opacity-50"
+              style={{ backgroundColor: "var(--accent-primary)", color: "#ffffff" }}
+            >
+              Pair a New PC (M3)
+            </button>
+            <button
+              type="button"
+              disabled
+              className="rounded-lg border px-4 py-2 text-xs font-semibold opacity-50"
+              style={{
+                backgroundColor: "var(--bg-subtle)",
+                borderColor: "var(--border-soft)",
+                color: "var(--text-secondary)",
+              }}
+            >
+              Unlink Device
+            </button>
+          </div>
+        </section>
+
+        {/* 3. Discord Integration Card */}
+        <section
+          aria-labelledby="card-discord"
+          className="rounded-xl border p-6"
+          style={{
+            backgroundColor: "var(--bg-surface)",
+            borderColor: "var(--border-soft)",
+          }}
+        >
+          <div className="flex items-center justify-between">
+            <h2 id="card-discord" className="text-base font-semibold">
+              Discord Integration
+            </h2>
+            <Bot className="h-4 w-4" style={{ color: "var(--text-muted)" }} aria-hidden="true" />
+          </div>
+
+          <dl className="mt-5 space-y-2.5 text-sm">
+            <div className="flex justify-between">
+              <dt style={{ color: "var(--text-secondary)" }}>Official bot status</dt>
+              <dd style={{ color: "var(--text-muted)" }}>Not connected (M4)</dd>
+            </div>
+            <div className="flex justify-between">
+              <dt style={{ color: "var(--text-secondary)" }}>Authorized server</dt>
+              <dd style={{ color: "var(--text-muted)" }}>None configured</dd>
+            </div>
+            <div className="flex justify-between">
+              <dt style={{ color: "var(--text-secondary)" }}>Authorized channel</dt>
+              <dd style={{ color: "var(--text-muted)" }}>None configured</dd>
+            </div>
+          </dl>
+
+          <p className="mt-4 text-xs" style={{ color: "var(--text-muted)" }}>
+            Once the centralized Discord bot launches in Milestone 4, invite it to your server with
+            minimal permissions (View Channels, Send Messages, Attach Files) and authorize a
+            specific channel here.
+          </p>
+
+          <div className="mt-5">
+            {webEnv.discordBotInviteUrl ? (
+              <a
+                href={webEnv.discordBotInviteUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-block rounded-lg border px-4 py-2 text-xs font-semibold"
+                style={{
+                  backgroundColor: "var(--bg-subtle)",
+                  borderColor: "var(--border-strong)",
+                  color: "var(--text-primary)",
+                }}
+              >
+                Invite SnapCord Bot
+              </a>
+            ) : (
+              <span className="text-xs" style={{ color: "var(--text-muted)" }}>
+                Bot invite URL will be published in Milestone 4.
+              </span>
+            )}
+          </div>
+        </section>
+
+        {/* 4. Screenshot Settings Card */}
+        <section
+          aria-labelledby="card-screenshot"
+          className="rounded-xl border p-6"
+          style={{
+            backgroundColor: "var(--bg-surface)",
+            borderColor: "var(--border-soft)",
+          }}
+        >
+          <div className="flex items-center justify-between">
+            <h2 id="card-screenshot" className="text-base font-semibold">
+              Screenshot Settings
+            </h2>
+            <Camera className="h-4 w-4" style={{ color: "var(--text-muted)" }} aria-hidden="true" />
+          </div>
+
+          <dl className="mt-5 space-y-2.5 text-sm">
+            <div className="flex justify-between">
+              <dt style={{ color: "var(--text-secondary)" }}>Remote permission</dt>
+              <dd className="font-medium">Controlled locally on PC (default OFF)</dd>
+            </div>
+            <div className="flex justify-between">
+              <dt style={{ color: "var(--text-secondary)" }}>Selected device</dt>
+              <dd style={{ color: "var(--text-muted)" }}>None</dd>
+            </div>
+            <div className="flex justify-between">
+              <dt style={{ color: "var(--text-secondary)" }}>Saved region</dt>
+              <dd style={{ color: "var(--text-muted)" }}>Configured inside Windows app</dd>
+            </div>
+            <div className="flex justify-between">
+              <dt style={{ color: "var(--text-secondary)" }}>Last screenshot request</dt>
+              <dd style={{ color: "var(--text-muted)" }}>None yet</dd>
+            </div>
+          </dl>
+
+          <p className="mt-4 text-xs" style={{ color: "var(--text-muted)" }}>
+            For privacy, remote screenshot consent can only be toggled ON from the Windows desktop
+            application itself.
+          </p>
+        </section>
+
+        {/* 5. Download Card */}
+        <section
+          aria-labelledby="card-download"
+          className="rounded-xl border p-6 lg:col-span-2"
+          style={{
+            backgroundColor: "var(--bg-surface)",
+            borderColor: "var(--border-soft)",
+          }}
+        >
+          <div className="flex flex-col justify-between gap-4 md:flex-row md:items-center">
+            <div>
+              <div className="flex items-center gap-2">
+                <Download className="h-4 w-4" style={{ color: "var(--accent-warm)" }} aria-hidden="true" />
+                <h2 id="card-download" className="text-base font-semibold">
+                  SnapCord for Windows
+                </h2>
+              </div>
+              <p className="mt-1.5 text-sm" style={{ color: "var(--text-secondary)" }}>
+                Current build: <code>v0.1.0-m1</code> (Windows Screenshot Prototype — native C# WPF
+                on .NET 8). Packaged Windows installer arrives in Milestone 6.
+              </p>
+            </div>
+
+            <Link
+              to="/download"
+              className="inline-flex shrink-0 items-center gap-2 rounded-lg px-4 py-2.5 text-sm font-semibold"
+              style={{ backgroundColor: "var(--accent-primary)", color: "#ffffff" }}
+            >
+              <Download className="h-4 w-4" aria-hidden="true" />
+              <span>Download &amp; Release Notes</span>
+            </Link>
+          </div>
+        </section>
+      </div>
+    </main>
+  );
+}
