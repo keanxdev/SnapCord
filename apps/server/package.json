@@ -1,0 +1,14 @@
+{
+  "name": "@snapcord/server",
+  "version": "0.1.0",
+  "private": true,
+  "description": "SnapCord persistent backend API, WebSocket hub, and centralized Discord bot (Node.js + TypeScript — implemented in M3–M5)",
+  "type": "module",
+  "scripts": {
+    "dev": "echo \"@snapcord/server: backend service scaffolded in M3\"",
+    "build": "echo \"@snapcord/server: backend service scaffolded in M3\"",
+    "typecheck": "echo \"@snapcord/server: backend service scaffolded in M3\"",
+    "test": "echo \"@snapcord/server: backend service scaffolded in M3\"",
+    "lint": "echo \"@snapcord/server: backend service scaffolded in M3\""
+  }
+}
