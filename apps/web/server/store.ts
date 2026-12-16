@@ -259,6 +259,14 @@ export class SupabaseServerlessStore implements ServerlessStore {
 
     if (claimErr || !codeRow) return null;
 
+    // Auto-revoke any older active entry for the same PC name so re-pairing never creates duplicates
+    await this.client
+      .from("devices")
+      .update({ status: "revoked" })
+      .eq("user_id", codeRow.user_id)
+      .eq("device_name", deviceName)
+      .neq("status", "revoked");
+
     const { data: device, error: deviceErr } = await this.client
       .from("devices")
       .insert({

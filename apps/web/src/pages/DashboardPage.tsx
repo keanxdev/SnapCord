@@ -26,6 +26,7 @@ import {
   fetchAuthorizedGuilds,
   fetchUserDevices,
   removeAuthorizedDiscordChannel,
+  removeAuthorizedDiscordGuild,
   revokeUserDevice,
 } from "../lib/backendApi";
 import { extractDiscordIdentity } from "../lib/discordIdentity";
@@ -176,14 +177,29 @@ export function DashboardPage() {
     }
   };
 
-  const handleRemoveChannel = async (guildId: string, channelId: string) => {
+  const handleRemoveChannel = async (guildId: string, channelId: string, remainingCount: number) => {
     if (!session?.access_token) return;
     setDiscordError(null);
     try {
       await removeAuthorizedDiscordChannel(session.access_token, guildId, channelId);
+      // Auto-remove empty server when its last channel is removed
+      if (remainingCount <= 1) {
+        await removeAuthorizedDiscordGuild(session.access_token, guildId);
+      }
       await loadDevices();
     } catch (err) {
       setDiscordError(err instanceof Error ? err.message : "Failed to remove channel.");
+    }
+  };
+
+  const handleRemoveGuild = async (guildId: string) => {
+    if (!session?.access_token) return;
+    setDiscordError(null);
+    try {
+      await removeAuthorizedDiscordGuild(session.access_token, guildId);
+      await loadDevices();
+    } catch (err) {
+      setDiscordError(err instanceof Error ? err.message : "Failed to remove server.");
     }
   };
 
@@ -502,14 +518,14 @@ export function DashboardPage() {
             <p className="mt-5 text-sm" style={{ color: "var(--text-muted)" }}>
               Checking connected devices...
             </p>
-          ) : devices.length === 0 ? (
+          ) : activeDevices.length === 0 ? (
             <p className="mt-5 text-sm" style={{ color: "var(--text-secondary)" }}>
-              No Windows PC paired yet. Generate a pairing code below and enter it inside the
+              No Windows PC paired yet. Generate a pairing code below and paste it inside the
               SnapCord desktop app.
             </p>
           ) : (
             <ul className="mt-4 space-y-3">
-              {devices.map((device) => (
+              {activeDevices.map((device) => (
                 <li
                   key={device.id}
                   className="flex flex-wrap items-center justify-between gap-3 rounded-lg border p-3"
@@ -519,28 +535,37 @@ export function DashboardPage() {
                   }}
                 >
                   <div>
-                    <p className="text-sm font-semibold">{device.deviceName}</p>
-                    <p className="text-xs" style={{ color: "var(--text-secondary)" }}>
+                    <div className="flex items-center gap-2">
+                      <span
+                        className="inline-block h-2 w-2 rounded-full"
+                        style={{
+                          backgroundColor:
+                            device.status === "online"
+                              ? "var(--status-success)"
+                              : "var(--text-muted)",
+                        }}
+                      />
+                      <p className="text-sm font-semibold">{device.deviceName}</p>
+                    </div>
+                    <p className="mt-0.5 text-xs" style={{ color: "var(--text-secondary)" }}>
                       Status: <strong>{device.status}</strong>
                       {device.lastHeartbeatAt
                         ? ` • Last heartbeat ${new Date(device.lastHeartbeatAt).toLocaleTimeString()}`
                         : ""}
                     </p>
                   </div>
-                  {device.status !== "revoked" && (
-                    <button
-                      type="button"
-                      onClick={() => void handleRevokeDevice(device.id)}
-                      className="rounded-md border px-2.5 py-1 text-xs font-semibold cursor-pointer"
-                      style={{
-                        backgroundColor: "var(--bg-surface)",
-                        borderColor: "var(--border-strong)",
-                        color: "var(--status-danger)",
-                      }}
-                    >
-                      Unlink
-                    </button>
-                  )}
+                  <button
+                    type="button"
+                    onClick={() => void handleRevokeDevice(device.id)}
+                    className="rounded-md border px-2.5 py-1 text-xs font-semibold cursor-pointer"
+                    style={{
+                      backgroundColor: "var(--bg-surface)",
+                      borderColor: "var(--border-strong)",
+                      color: "var(--status-danger)",
+                    }}
+                  >
+                    Remove
+                  </button>
                 </li>
               ))}
             </ul>
@@ -613,32 +638,50 @@ export function DashboardPage() {
                     borderColor: "var(--border-soft)",
                   }}
                 >
-                  <p className="font-semibold">
-                    {g.guildName || "Discord Server"} (<code>{g.guildId}</code>)
-                  </p>
-                  <div className="mt-2 flex flex-wrap gap-2">
-                    {g.channels.map((c) => (
-                      <span
-                        key={c.id}
-                        className="inline-flex items-center gap-1.5 rounded-md border px-2 py-1"
-                        style={{
-                          backgroundColor: "var(--bg-surface)",
-                          borderColor: "var(--border-soft)",
-                        }}
-                      >
-                        <code>#{c.channelId}</code>
-                        <button
-                          type="button"
-                          onClick={() => void handleRemoveChannel(g.guildId, c.channelId)}
-                          className="font-semibold cursor-pointer"
-                          style={{ color: "var(--status-danger)" }}
-                          aria-label={`Remove channel ${c.channelId}`}
-                        >
-                          ×
-                        </button>
-                      </span>
-                    ))}
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="font-semibold">
+                      {g.guildName || "Discord Server"} (<code>{g.guildId}</code>)
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => void handleRemoveGuild(g.guildId)}
+                      className="rounded-md border px-2 py-0.5 text-[11px] font-semibold cursor-pointer"
+                      style={{
+                        backgroundColor: "var(--bg-surface)",
+                        borderColor: "var(--border-strong)",
+                        color: "var(--status-danger)",
+                      }}
+                    >
+                      Remove
+                    </button>
                   </div>
+                  {g.channels.length > 0 && (
+                    <div className="mt-2 flex flex-wrap gap-2">
+                      {g.channels.map((c) => (
+                        <span
+                          key={c.id}
+                          className="inline-flex items-center gap-1.5 rounded-md border px-2 py-1"
+                          style={{
+                            backgroundColor: "var(--bg-surface)",
+                            borderColor: "var(--border-soft)",
+                          }}
+                        >
+                          <code>#{c.channelId}</code>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              void handleRemoveChannel(g.guildId, c.channelId, g.channels.length)
+                            }
+                            className="font-semibold cursor-pointer"
+                            style={{ color: "var(--status-danger)" }}
+                            aria-label={`Remove channel ${c.channelId}`}
+                          >
+                            ×
+                          </button>
+                        </span>
+                      ))}
+                    </div>
+                  )}
                 </li>
               ))}
             </ul>
@@ -736,7 +779,11 @@ export function DashboardPage() {
             </div>
             <div className="flex justify-between">
               <dt style={{ color: "var(--text-secondary)" }}>Selected device</dt>
-              <dd style={{ color: "var(--text-muted)" }}>None</dd>
+              <dd className="font-medium" style={{ color: activeDevices[0] ? "var(--text-primary)" : "var(--text-muted)" }}>
+                {activeDevices[0]
+                  ? `${activeDevices[0].deviceName} (${activeDevices[0].status})`
+                  : "None"}
+              </dd>
             </div>
             <div className="flex justify-between">
               <dt style={{ color: "var(--text-secondary)" }}>Saved region</dt>
