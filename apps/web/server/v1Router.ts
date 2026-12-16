@@ -96,8 +96,13 @@ export async function handleV1Request(
 ): Promise<Response> {
   const url = new URL(request.url);
   const method = request.method.toUpperCase();
-  // Normalize path relative to /api/v1
-  const pathname = url.pathname.replace(/^\/api\/v1/, "") || "/";
+  // Normalize path relative to /api/v1 (supports both direct paths and Vercel ?__path= rewrite)
+  const rawPathname = url.pathname.replace(/^\/api\/v1/, "") || "/";
+  const rewrittenPath = url.searchParams.get("__path");
+  const pathname =
+    (rawPathname === "/" || rawPathname === "/index") && rewrittenPath
+      ? `/${rewrittenPath.replace(/^\/+/, "")}`
+      : rawPathname;
 
   if (method === "OPTIONS") {
     return new Response(null, { status: 204 });
