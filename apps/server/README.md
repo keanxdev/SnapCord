@@ -1,14 +1,24 @@
 # SnapCord Server (`apps/server`)
 
-Persistent backend service hosting the REST API, authenticated desktop WebSocket server, and centralized official Discord bot.
+Persistent backend service hosting the REST API, authenticated desktop WebSocket hub (`/ws/device`), and centralized official Discord bot (M4–M5).
 
-- **Stack:** Node.js, TypeScript, Fastify, `ws`, Discord.js, Supabase (server-side service role)
-- **Deployment target:** Persistent container/VM host (not serverless functions)
-- **Milestones:**
-  - **M3:** Pairing codes, device registration/revocation, WSS hub, heartbeat
-  - **M4:** Centralized Discord bot (`/screenshot`, `/status`), authorization, rate limiting
-  - **M5:** End-to-end screenshot request routing, authenticated PNG upload, Discord attachment delivery
+- **Stack:** Node.js, TypeScript, Fastify 5, `@fastify/cors`, `ws`, `zod`, `@supabase/supabase-js` (service role)
+- **Deployment target:** Persistent container/VM host (never serverless functions)
 
-## Ownership Boundary
+## Local Development
 
-`apps/server` is the sole holder of the Discord bot token and the Supabase service-role key. It mediates all communication between Discord, the website, and paired desktop clients.
+1. Copy `.env.example` to `.env` and fill in `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY`.
+2. Start the dev server:
+   ```powershell
+   corepack pnpm --filter @snapcord/server dev
+   ```
+3. Run checks:
+   ```powershell
+   corepack pnpm --filter @snapcord/server typecheck
+   corepack pnpm --filter @snapcord/server test
+   corepack pnpm --filter @snapcord/server build
+   ```
+
+## Security Boundary
+
+`apps/server` is the sole holder of `SUPABASE_SERVICE_ROLE_KEY` and (in M4) `DISCORD_BOT_TOKEN`. It never logs tokens or pairing codes, stores only SHA-256 hashes of secrets, and disconnects WebSockets immediately on device revocation or token rotation.

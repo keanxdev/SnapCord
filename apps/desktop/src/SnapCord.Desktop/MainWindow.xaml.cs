@@ -5,6 +5,7 @@ using SnapCord.Core.Capture;
 using SnapCord.Core.Geometry;
 using SnapCord.Core.Models;
 using SnapCord.Core.Storage;
+using SnapCord.Desktop.Security;
 using SnapCord.Desktop.Services;
 using SnapCord.Desktop.Views;
 
@@ -16,6 +17,7 @@ public partial class MainWindow : Window
     private readonly IScreenCaptureService _captureService;
     private readonly RegionStore _regionStore;
     private readonly PreferencesStore _preferencesStore;
+    private readonly BackendClientService _backendClient;
 
     private ScreenshotRegion? _currentRegion;
     private ScreenshotRegion? _savedRegion;
@@ -30,6 +32,8 @@ public partial class MainWindow : Window
         _captureService = new GdiScreenCaptureService();
         _regionStore = new RegionStore();
         _preferencesStore = new PreferencesStore();
+        _backendClient = new BackendClientService(new DpapiCredentialStore());
+        _backendClient.StateChanged += () => Dispatcher.Invoke(RefreshConnectionUi);
 
         _preferences = _preferencesStore.Load();
         _savedRegion = _regionStore.Load();
@@ -37,6 +41,16 @@ public partial class MainWindow : Window
 
         InitializeUiState();
         _isInitializing = false;
+
+        if (_backendClient.Credentials is not null)
+        {
+            BackendUrlTextBox.Text = _backendClient.Credentials.BackendUrl;
+            _backendClient.StartConnectionLoop(
+                () => _preferences.AllowRemoteScreenshots,
+                () => _savedRegion is not null);
+        }
+
+        Closed += (_, _) => _backendClient.Dispose();
     }
 
     private void InitializeUiState()
@@ -63,6 +77,7 @@ public partial class MainWindow : Window
         }
 
         RefreshSelectionUi();
+        RefreshConnectionUi();
     }
 
     private void OnNavChanged(object sender, RoutedEventArgs e)
@@ -284,6 +299,77 @@ public partial class MainWindow : Window
         bool enabled = _preferences.AllowRemoteScreenshots;
         SidebarRemoteStatusText.Text = enabled ? "ON (Enabled locally)" : "OFF (Protected)";
         OverviewRemotePermission.Text = enabled ? "Enabled (ON)" : "Disabled (OFF)";
+    }
+
+    private async void OnPairDeviceClick(object sender, RoutedEventArgs e)
+    {
+        string url = BackendUrlTextBox.Text.Trim();
+        string code = PairingCodeTextBox.Text.Trim();
+
+        if (string.IsNullOrWhiteSpace(code))
+        {
+            ShowPairingFeedback("Enter a pairing code from the SnapCord web dashboard.");
+            return;
+        }
+
+        PairDeviceButton.IsEnabled = false;
+        ShowPairingFeedback("Validating pairing code...");
+
+        try
+        {
+            await _backendClient.PairAsync(url, code, Environment.MachineName);
+            PairingCodeTextBox.Clear();
+            ShowPairingFeedback("Device paired and encrypted via Windows DPAPI. Establishing WebSocket connection...");
+            _backendClient.StartConnectionLoop(
+                () => _preferences.AllowRemoteScreenshots,
+                () => _savedRegion is not null);
+        }
+        catch (Exception ex)
+        {
+            ShowPairingFeedback(ex.Message);
+        }
+        finally
+        {
+            PairDeviceButton.IsEnabled = true;
+            RefreshConnectionUi();
+        }
+    }
+
+    private void OnUnpairDeviceClick(object sender, RoutedEventArgs e)
+    {
+        _backendClient.Unpair();
+        ShowPairingFeedback("Disconnected and removed local DPAPI device credential.");
+        RefreshConnectionUi();
+    }
+
+    private void RefreshConnectionUi()
+    {
+        bool isPaired = _backendClient.Credentials is not null;
+        UnpairDeviceButton.IsEnabled = isPaired;
+
+        OverviewConnectionStatus.Text = _backendClient.State switch
+        {
+            BackendConnectionState.Connected => "Online (Connected)",
+            BackendConnectionState.Connecting => "Connecting...",
+            BackendConnectionState.Reconnecting => "Reconnecting...",
+            BackendConnectionState.Revoked => "Revoked (Pair again)",
+            BackendConnectionState.Disconnected => "Offline",
+            _ => "Not paired"
+        };
+
+        string hb = _backendClient.LastHeartbeatUtc.HasValue
+            ? $"Last heartbeat: {_backendClient.LastHeartbeatUtc.Value.ToLocalTime():HH:mm:ss}"
+            : (_backendClient.LastStatusMessage ?? "Enter a pairing code below to link this PC.");
+
+        OverviewConnectionDetail.Text = isPaired
+            ? $"{_backendClient.Credentials!.DeviceName} • {hb}"
+            : hb;
+    }
+
+    private void ShowPairingFeedback(string message)
+    {
+        PairingFeedbackText.Text = message;
+        PairingFeedbackText.Visibility = Visibility.Visible;
     }
 
     private void ShowBanner(string message)

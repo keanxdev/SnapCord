@@ -93,8 +93,8 @@
                         <Border Style="{StaticResource CardBorderStyle}" Margin="0,0,8,0">
                             <StackPanel>
                                 <TextBlock Text="ACCOUNT &amp; BACKEND CONNECTION" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource TextMuted}" />
-                                <TextBlock Text="Not paired (Planned in M3)" FontSize="15" FontWeight="SemiBold" Foreground="{StaticResource TextSecondary}" Margin="0,6,0,0" />
-                                <TextBlock Text="Device pairing and outbound WSS connect in Milestone 3." FontSize="12" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap" Margin="0,4,0,0" />
+                                <TextBlock x:Name="OverviewConnectionStatus" Text="Not paired" FontSize="15" FontWeight="SemiBold" Margin="0,6,0,0" />
+                                <TextBlock x:Name="OverviewConnectionDetail" Text="Enter a pairing code below to link this PC." FontSize="12" Foreground="{StaticResource TextSecondary}" TextWrapping="Wrap" Margin="0,4,0,0" />
                             </StackPanel>
                         </Border>
                         <Border Style="{StaticResource CardBorderStyle}" Margin="8,0,0,0">
@@ -105,6 +105,69 @@
                             </StackPanel>
                         </Border>
                     </UniformGrid>
+
+                    <!-- M3 Device Pairing Card -->
+                    <Border Style="{StaticResource CardBorderStyle}" Margin="0,0,0,12">
+                        <StackPanel>
+                            <TextBlock Text="DEVICE PAIRING (WINDOWS DPAPI PROTECTED)" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource TextMuted}" />
+                            <TextBlock Text="Generate a short-lived pairing code in the SnapCord web dashboard and enter it below. Your device token is encrypted locally using Windows DPAPI."
+                                       FontSize="12.5"
+                                       Foreground="{StaticResource TextSecondary}"
+                                       TextWrapping="Wrap"
+                                       Margin="0,6,0,14" />
+
+                            <Grid Margin="0,0,0,12">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="2*" />
+                                    <ColumnDefinition Width="12" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+
+                                <StackPanel Grid.Column="0">
+                                    <TextBlock Text="Backend URL" FontSize="11.5" Foreground="{StaticResource TextMuted}" Margin="0,0,0,4" />
+                                    <TextBox x:Name="BackendUrlTextBox"
+                                             Text="http://localhost:4000"
+                                             Background="{StaticResource BgElevated}"
+                                             Foreground="{StaticResource TextPrimary}"
+                                             BorderBrush="{StaticResource BorderSubtle}"
+                                             Padding="10,7"
+                                             FontFamily="Consolas"
+                                             FontSize="12.5" />
+                                </StackPanel>
+
+                                <StackPanel Grid.Column="2">
+                                    <TextBlock Text="Pairing Code" FontSize="11.5" Foreground="{StaticResource TextMuted}" Margin="0,0,0,4" />
+                                    <TextBox x:Name="PairingCodeTextBox"
+                                             Background="{StaticResource BgElevated}"
+                                             Foreground="{StaticResource TextPrimary}"
+                                             BorderBrush="{StaticResource BorderSubtle}"
+                                             Padding="10,7"
+                                             FontFamily="Consolas"
+                                             FontSize="12.5" />
+                                </StackPanel>
+                            </Grid>
+
+                            <WrapPanel>
+                                <Button x:Name="PairDeviceButton"
+                                        Content="Pair This PC"
+                                        Style="{StaticResource PrimaryButtonStyle}"
+                                        Click="OnPairDeviceClick"
+                                        Margin="0,0,10,0" />
+                                <Button x:Name="UnpairDeviceButton"
+                                        Content="Disconnect &amp; Unpair"
+                                        Style="{StaticResource SecondaryButtonStyle}"
+                                        Click="OnUnpairDeviceClick"
+                                        IsEnabled="False" />
+                            </WrapPanel>
+
+                            <TextBlock x:Name="PairingFeedbackText"
+                                       Visibility="Collapsed"
+                                       FontSize="12"
+                                       Foreground="#FDE68A"
+                                       TextWrapping="Wrap"
+                                       Margin="0,10,0,0" />
+                        </StackPanel>
+                    </Border>
                 </StackPanel>
             </ScrollViewer>
 

@@ -1,8 +1,11 @@
+import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
+import type { CreatePairingCodeResponse, DeviceSummary } from "@snapcord/contracts";
 import {
   AlertTriangle,
   Bot,
   Camera,
+  Copy,
   Download,
   Laptop,
   LogOut,
@@ -10,11 +13,13 @@ import {
   User as UserIcon,
 } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
+import { createPairingCode, fetchUserDevices, revokeUserDevice } from "../lib/backendApi";
 import { extractDiscordIdentity } from "../lib/discordIdentity";
 import { webEnv } from "../lib/env";
 
 export function DashboardPage() {
   const {
+    session,
     user,
     profile,
     loading,
@@ -25,6 +30,76 @@ export function DashboardPage() {
     signOut,
     refreshProfile,
   } = useAuth();
+
+  const [devices, setDevices] = useState<DeviceSummary[]>([]);
+  const [devicesLoading, setDevicesLoading] = useState(false);
+  const [devicesError, setDevicesError] = useState<string | null>(null);
+  const [pairingCode, setPairingCode] = useState<CreatePairingCodeResponse | null>(null);
+  const [pairingBusy, setPairingBusy] = useState(false);
+  const [copiedCode, setCopiedCode] = useState(false);
+
+  const loadDevices = useCallback(async () => {
+    if (!session?.access_token) {
+      setDevices([]);
+      return;
+    }
+    setDevicesLoading(true);
+    setDevicesError(null);
+    try {
+      const list = await fetchUserDevices(session.access_token);
+      setDevices(list);
+    } catch (err) {
+      setDevicesError(
+        err instanceof Error
+          ? err.message
+          : "Could not reach SnapCord backend for live device status.",
+      );
+    } finally {
+      setDevicesLoading(false);
+    }
+  }, [session?.access_token]);
+
+  useEffect(() => {
+    void loadDevices();
+  }, [loadDevices]);
+
+  const handleGeneratePairingCode = async () => {
+    if (!session?.access_token) return;
+    setPairingBusy(true);
+    setDevicesError(null);
+    setCopiedCode(false);
+    try {
+      const created = await createPairingCode(session.access_token);
+      setPairingCode(created);
+    } catch (err) {
+      setDevicesError(
+        err instanceof Error ? err.message : "Failed to generate pairing code.",
+      );
+    } finally {
+      setPairingBusy(false);
+    }
+  };
+
+  const handleRevokeDevice = async (deviceId: string) => {
+    if (!session?.access_token) return;
+    setDevicesError(null);
+    try {
+      await revokeUserDevice(session.access_token, deviceId);
+      await loadDevices();
+    } catch (err) {
+      setDevicesError(err instanceof Error ? err.message : "Failed to revoke device.");
+    }
+  };
+
+  const handleCopyCode = async () => {
+    if (!pairingCode) return;
+    try {
+      await navigator.clipboard.writeText(pairingCode.code);
+      setCopiedCode(true);
+    } catch {
+      setCopiedCode(false);
+    }
+  };
 
   if (loading) {
     return (
@@ -126,7 +201,10 @@ export function DashboardPage() {
         </div>
         <button
           type="button"
-          onClick={() => void refreshProfile()}
+          onClick={() => {
+            void refreshProfile();
+            void loadDevices();
+          }}
           className="inline-flex items-center gap-2 rounded-lg border px-3.5 py-2 text-sm font-medium cursor-pointer"
           style={{
             backgroundColor: "var(--bg-surface)",
@@ -230,51 +308,111 @@ export function DashboardPage() {
         >
           <div className="flex items-center justify-between">
             <h2 id="card-device" className="text-base font-semibold">
-              Linked Windows PC
+              Linked Windows PCs
             </h2>
             <Laptop className="h-4 w-4" style={{ color: "var(--text-muted)" }} aria-hidden="true" />
           </div>
 
-          <dl className="mt-5 space-y-2.5 text-sm">
-            <div className="flex justify-between">
-              <dt style={{ color: "var(--text-secondary)" }}>Paired device</dt>
-              <dd className="font-medium">No PC linked yet</dd>
-            </div>
-            <div className="flex justify-between">
-              <dt style={{ color: "var(--text-secondary)" }}>Connection status</dt>
-              <dd style={{ color: "var(--text-muted)" }}>Offline</dd>
-            </div>
-            <div className="flex justify-between">
-              <dt style={{ color: "var(--text-secondary)" }}>Last connection</dt>
-              <dd style={{ color: "var(--text-muted)" }}>Never</dd>
-            </div>
-          </dl>
+          {devicesError && (
+            <p
+              role="alert"
+              className="mt-4 rounded-lg px-3 py-2 text-xs"
+              style={{
+                backgroundColor: "var(--status-warning-bg)",
+                color: "var(--status-warning)",
+              }}
+            >
+              {devicesError}
+            </p>
+          )}
 
-          <p className="mt-4 text-xs" style={{ color: "var(--text-muted)" }}>
-            Expiring pairing codes, live WebSocket status, and device unlinking activate in
-            Milestone 3.
-          </p>
+          {pairingCode && (
+            <div
+              className="mt-4 rounded-lg border p-3.5"
+              style={{
+                backgroundColor: "var(--bg-subtle)",
+                borderColor: "var(--border-strong)",
+              }}
+            >
+              <p className="text-xs font-medium" style={{ color: "var(--text-secondary)" }}>
+                Single-use pairing code (expires {new Date(pairingCode.expiresAt).toLocaleTimeString()}):
+              </p>
+              <div className="mt-2 flex items-center justify-between gap-2">
+                <code className="text-lg font-bold tracking-wider">{pairingCode.code}</code>
+                <button
+                  type="button"
+                  onClick={() => void handleCopyCode()}
+                  className="inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-semibold cursor-pointer"
+                  style={{
+                    backgroundColor: "var(--bg-surface)",
+                    borderColor: "var(--border-soft)",
+                    color: "var(--text-primary)",
+                  }}
+                >
+                  <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>{copiedCode ? "Copied" : "Copy"}</span>
+                </button>
+              </div>
+            </div>
+          )}
+
+          {devicesLoading ? (
+            <p className="mt-5 text-sm" style={{ color: "var(--text-muted)" }}>
+              Checking connected devices...
+            </p>
+          ) : devices.length === 0 ? (
+            <p className="mt-5 text-sm" style={{ color: "var(--text-secondary)" }}>
+              No Windows PC paired yet. Generate a pairing code below and enter it inside the
+              SnapCord desktop app.
+            </p>
+          ) : (
+            <ul className="mt-4 space-y-3">
+              {devices.map((device) => (
+                <li
+                  key={device.id}
+                  className="flex flex-wrap items-center justify-between gap-3 rounded-lg border p-3"
+                  style={{
+                    backgroundColor: "var(--bg-subtle)",
+                    borderColor: "var(--border-soft)",
+                  }}
+                >
+                  <div>
+                    <p className="text-sm font-semibold">{device.deviceName}</p>
+                    <p className="text-xs" style={{ color: "var(--text-secondary)" }}>
+                      Status: <strong>{device.status}</strong>
+                      {device.lastHeartbeatAt
+                        ? ` • Last heartbeat ${new Date(device.lastHeartbeatAt).toLocaleTimeString()}`
+                        : ""}
+                    </p>
+                  </div>
+                  {device.status !== "revoked" && (
+                    <button
+                      type="button"
+                      onClick={() => void handleRevokeDevice(device.id)}
+                      className="rounded-md border px-2.5 py-1 text-xs font-semibold cursor-pointer"
+                      style={{
+                        backgroundColor: "var(--bg-surface)",
+                        borderColor: "var(--border-strong)",
+                        color: "var(--status-danger)",
+                      }}
+                    >
+                      Unlink
+                    </button>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
 
           <div className="mt-5 flex flex-wrap gap-2.5">
             <button
               type="button"
-              disabled
-              className="rounded-lg px-4 py-2 text-xs font-semibold opacity-50"
+              disabled={pairingBusy}
+              onClick={() => void handleGeneratePairingCode()}
+              className="rounded-lg px-4 py-2 text-xs font-semibold cursor-pointer disabled:opacity-50"
               style={{ backgroundColor: "var(--accent-primary)", color: "#ffffff" }}
             >
-              Pair a New PC (M3)
-            </button>
-            <button
-              type="button"
-              disabled
-              className="rounded-lg border px-4 py-2 text-xs font-semibold opacity-50"
-              style={{
-                backgroundColor: "var(--bg-subtle)",
-                borderColor: "var(--border-soft)",
-                color: "var(--text-secondary)",
-              }}
-            >
-              Unlink Device
+              {pairingBusy ? "Generating code..." : "Pair a New PC"}
             </button>
           </div>
         </section>

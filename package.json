@@ -16,6 +16,7 @@
     "dev:server": "pnpm --filter @snapcord/server dev"
   },
   "devDependencies": {
+    "supabase": "^3.6.0",
     "typescript": "^5.8.2"
   },
   "pnpm": {
