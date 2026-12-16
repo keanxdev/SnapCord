@@ -14,5 +14,13 @@
     "lint": "pnpm -r lint",
     "dev:web": "pnpm --filter @snapcord/web dev",
     "dev:server": "pnpm --filter @snapcord/server dev"
+  },
+  "devDependencies": {
+    "typescript": "^5.8.2"
+  },
+  "pnpm": {
+    "onlyBuiltDependencies": [
+      "esbuild"
+    ]
   }
 }

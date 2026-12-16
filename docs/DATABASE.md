@@ -113,8 +113,20 @@ Metadata ledger for tracking in-flight and completed screenshot requests (no ima
 - **`discord_guilds` & `discord_channels`:** Users can `SELECT`/`INSERT`/`UPDATE`/`DELETE` only rows belonging to `auth.uid()`.
 - **`screenshot_requests`:** Users can `SELECT` only their own rows (`auth.uid() = user_id`); inserts/updates performed only by `apps/server`.
 
-## 4. Migration Safety Rules
+## 4. Migration Safety Rules & Discord OAuth Setup
 
 - All migrations live under `supabase/migrations/`.
+- **M2 Migration authored:** `supabase/migrations/20261217000001_create_profiles.sql` (creates `public.profiles`, `updated_at` trigger, `auth.users` Discord identity sync trigger, and strict `auth.uid() = id` RLS policies).
+  - *Not yet pushed remotely:* Inspect `kixofatnvkympeijukpf` via `supabase` CLI first before running `supabase db push`.
 - Prefer additive migrations; never drop tables or reset the remote database (`supabase db reset` is forbidden on remote).
 - Verify RLS cross-account isolation before marking any database milestone complete.
+
+### Required Discord OAuth Configuration (Supabase + Discord Developer Portal)
+
+1. **Discord Developer Portal** (OAuth2 -> General -> Redirects):
+   - Add `https://kixofatnvkympeijukpf.supabase.co/auth/v1/callback`
+2. **Supabase Dashboard** (`Authentication -> Providers -> Discord`):
+   - Enable Discord provider and enter your Discord `Client ID` and `Client Secret` (never commit these to Git).
+3. **Supabase Dashboard** (`Authentication -> URL Configuration`):
+   - Add local redirect URL: `http://localhost:5173/auth/callback`
+   - Add production Vercel redirect URL once deployed: `https://<your-domain>/auth/callback`

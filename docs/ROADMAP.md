@@ -8,7 +8,7 @@ Milestones are executed strictly in order (`M0` through `M6`). Each milestone us
 |---|---|---|---|
 | **M0** — Project Foundation and Engineering Setup | `feat/m0-project-foundation` | Completed (Supabase CLI / pnpm install pending before M2) | Environment audit, monorepo, contracts, docs, GitHub/Supabase verification |
 | **M1** — Windows Screenshot Prototype | `feat/m1-screenshot-prototype` | Completed | Native WPF app, selection overlay, physical-pixel capture, PNG preview |
-| **M2** — Website and Discord Account Authentication | `feat/m2-website-auth` | Not Started | React website, Supabase Discord OAuth2, `profiles` migration + RLS, dashboard |
+| **M2** — Website and Discord Account Authentication | `feat/m2-website-auth` | Code Complete (Remote Supabase push & live OAuth verification pending CLI/credentials) | React website, Supabase Discord OAuth2, `profiles` migration + RLS, dashboard |
 | **M3** — Device Pairing and Backend Connection | `feat/m3-device-pairing` | Not Started | Pairing codes, DPAPI storage, Fastify API, WSS hub, heartbeat, revocation |
 | **M4** — Discord Bot and Commands | `feat/m4-discord-bot` | Not Started | Centralized Discord.js bot, `/screenshot` & `/status`, guild/channel auth, rate limits |
 | **M5** — Complete Screenshot Integration | `feat/m5-screenshot-integration` | Not Started | End-to-end Discord -> Backend -> Desktop -> PNG upload -> Discord attachment |
@@ -47,11 +47,14 @@ Milestones are executed strictly in order (`M0` through `M6`). Each milestone us
 
 ## M2 — Website and Discord Account Authentication
 
-### Planned Deliverables
-- Complete remote Supabase project inspection (`kixofatnvkympeijukpf`)
-- Author initial additive migration (`profiles` + RLS)
-- Scaffold React + TypeScript + Vite + Tailwind CSS app in `apps/web`
-- Build landing page, Discord OAuth2 sign-in/out via Supabase Auth, and dashboard (Account, Device, Discord Integration, Screenshot Settings, Download cards)
+### Deliverables
+- [x] Author additive `profiles` + RLS migration (`supabase/migrations/20261217000001_create_profiles.sql`)
+- [x] Scaffold React + TypeScript + Vite + Tailwind CSS app in `apps/web`
+- [x] Implement Supabase Auth Discord OAuth2 PKCE flow, immutable Discord User ID extraction, and profile sync
+- [x] Build Landing page, Download page, OAuth callback handler, and Dashboard (Account, Device, Discord Integration, Screenshot Settings, Download cards) with loading/error/empty states and zero fabricated live statuses
+- [x] Add Vitest unit & component tests for immutable Discord ID extraction and pages
+- [x] Document Discord Developer Portal & Supabase Auth callback configuration in `docs/DATABASE.md`
+- [ ] **Pending user credentials / CLI:** Inspect remote Supabase project `kixofatnvkympeijukpf`, push `20261217000001_create_profiles.sql`, configure Discord OAuth Client ID/Secret in Supabase Dashboard, and run live end-to-end Discord login test
 
 ---
 
