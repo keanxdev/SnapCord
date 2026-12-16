@@ -89,6 +89,30 @@ export function DashboardPage() {
     void loadDevices();
   }, [loadDevices]);
 
+  // Auto-refresh devices while a pairing code is active so the dashboard updates automatically
+  useEffect(() => {
+    if (!pairingCode || !session?.access_token) return;
+    const timer = window.setInterval(() => {
+      void loadDevices();
+    }, 6000);
+    return () => window.clearInterval(timer);
+  }, [pairingCode, session?.access_token, loadDevices]);
+
+  // Smart-paste helper: if user pastes the bot's reply containing both Server ID and Channel ID, auto-fill both!
+  const handleSmartIdInput = (value: string, target: "guild" | "channel") => {
+    const ids = value.match(/\b\d{15,25}\b/g);
+    if (ids && ids.length >= 2) {
+      setGuildIdInput(ids[0]!);
+      setChannelIdInput(ids[1]!);
+      return;
+    }
+    if (target === "guild") {
+      setGuildIdInput(value);
+    } else {
+      setChannelIdInput(value);
+    }
+  };
+
   const handleGeneratePairingCode = async () => {
     if (!session?.access_token) return;
     setPairingBusy(true);
@@ -447,31 +471,30 @@ export function DashboardPage() {
 
           {pairingCode && (
             <div
-              className="mt-4 rounded-lg border p-3.5"
+              className="mt-4 rounded-xl border p-4"
               style={{
                 backgroundColor: "var(--bg-subtle)",
-                borderColor: "var(--border-strong)",
+                borderColor: "var(--accent-warm)",
               }}
             >
-              <p className="text-xs font-medium" style={{ color: "var(--text-secondary)" }}>
+              <p className="text-xs font-semibold" style={{ color: "var(--accent-warm)" }}>
                 Single-use pairing code (expires {new Date(pairingCode.expiresAt).toLocaleTimeString()}):
               </p>
               <div className="mt-2 flex items-center justify-between gap-2">
-                <code className="text-lg font-bold tracking-wider">{pairingCode.code}</code>
+                <code className="text-xl font-extrabold tracking-widest">{pairingCode.code}</code>
                 <button
                   type="button"
                   onClick={() => void handleCopyCode()}
-                  className="inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-semibold cursor-pointer"
-                  style={{
-                    backgroundColor: "var(--bg-surface)",
-                    borderColor: "var(--border-soft)",
-                    color: "var(--text-primary)",
-                  }}
+                  className="snap-btn-accent inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold cursor-pointer"
                 >
                   <Copy className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>{copiedCode ? "Copied" : "Copy"}</span>
+                  <span>{copiedCode ? "Copied!" : "Copy Code"}</span>
                 </button>
               </div>
+              <p className="mt-2 text-xs" style={{ color: "var(--text-secondary)" }}>
+                Next: Open <strong>SnapCord</strong> on your PC → click <strong>Paste</strong> → click{" "}
+                <strong>Connect This PC</strong>. This card refreshes automatically.
+              </p>
             </div>
           )}
 
@@ -566,10 +589,19 @@ export function DashboardPage() {
           )}
 
           {guilds.length === 0 ? (
-            <p className="mt-4 text-sm" style={{ color: "var(--text-secondary)" }}>
-              No authorized Discord server/channel configured yet. Add a Discord Server ID and
-              Channel ID below to allow <code>/screenshot</code> there.
-            </p>
+            <div
+              className="mt-4 rounded-xl border p-3.5 text-xs leading-relaxed"
+              style={{
+                backgroundColor: "var(--bg-subtle)",
+                borderColor: "var(--border-soft)",
+                color: "var(--text-secondary)",
+              }}
+            >
+              <strong style={{ color: "var(--text-primary)" }}>Easy setup tip:</strong> Invite the
+              official SnapCord bot below, then type <code>/screenshot</code> in your Discord channel.
+              The bot will reply with your exact Server ID &amp; Channel ID — you can even paste the
+              whole message into the box below to auto-fill both!
+            </div>
           ) : (
             <ul className="mt-4 space-y-2.5">
               {guilds.map((g) => (
@@ -616,9 +648,9 @@ export function DashboardPage() {
             <div className="grid gap-2.5 sm:grid-cols-2">
               <input
                 type="text"
-                placeholder="Discord Server ID"
+                placeholder="Discord Server ID (or paste bot message)"
                 value={guildIdInput}
-                onChange={(e) => setGuildIdInput(e.target.value)}
+                onChange={(e) => handleSmartIdInput(e.target.value, "guild")}
                 required
                 className="rounded-lg border px-3 py-2 text-xs"
                 style={{
@@ -630,7 +662,7 @@ export function DashboardPage() {
                 type="text"
                 placeholder="Discord Channel ID"
                 value={channelIdInput}
-                onChange={(e) => setChannelIdInput(e.target.value)}
+                onChange={(e) => handleSmartIdInput(e.target.value, "channel")}
                 required
                 className="rounded-lg border px-3 py-2 text-xs"
                 style={{

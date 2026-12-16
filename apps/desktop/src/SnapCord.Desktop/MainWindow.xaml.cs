@@ -1,6 +1,9 @@
 ﻿using System.ComponentModel;
+using System.Diagnostics;
 using System.IO;
 using System.Windows;
+using System.Windows.Input;
+using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using Microsoft.Win32;
 using SnapCord.Core.Capture;
@@ -30,6 +33,12 @@ public partial class MainWindow : Window
     private bool _isInitializing = true;
     private bool _allowExit;
 
+    private static readonly SolidColorBrush BrushGreen = new(Color.FromRgb(0x22, 0xC5, 0x5E));
+    private static readonly SolidColorBrush BrushAmber = new(Color.FromRgb(0xF5, 0x9E, 0x0B));
+    private static readonly SolidColorBrush BrushRed = new(Color.FromRgb(0xEF, 0x44, 0x44));
+    private static readonly SolidColorBrush BrushMuted = new(Color.FromRgb(0x71, 0x71, 0x82));
+    private static readonly SolidColorBrush BrushSecondary = new(Color.FromRgb(0xA6, 0xA6, 0xB4));
+
     public MainWindow(bool startMinimized = false)
     {
         InitializeComponent();
@@ -58,11 +67,20 @@ public partial class MainWindow : Window
 
         if (_backendClient.Credentials is not null)
         {
-            BackendUrlTextBox.Text = _backendClient.Credentials.BackendUrl;
+            // Keep official server default in Advanced Settings unless explicitly using a non-localhost custom host
+            string savedUrl = _backendClient.Credentials.BackendUrl;
+            BackendUrlTextBox.Text = savedUrl.Contains("localhost", StringComparison.OrdinalIgnoreCase)
+                ? BackendClientService.DefaultProductionUrl
+                : savedUrl;
+
             _backendClient.StartConnectionLoop(
                 () => _preferences.AllowRemoteScreenshots,
                 () => _savedRegion is not null,
                 HandleRemoteCaptureRequestAsync);
+        }
+        else
+        {
+            BackendUrlTextBox.Text = BackendClientService.DefaultProductionUrl;
         }
 
         if (startMinimized)
@@ -73,11 +91,12 @@ public partial class MainWindow : Window
 
     private void InitializeUiState()
     {
-        OverviewDeviceName.Text = Environment.MachineName;
+        OverviewDeviceName.Text = $"This PC: {Environment.MachineName}";
         SettingsRegionPathText.Text = $"Selection: {_regionStore.FilePath}";
         SettingsPrefsPathText.Text = $"Preferences: {_preferencesStore.FilePath}";
 
         AllowRemoteCheckBox.IsChecked = _preferences.AllowRemoteScreenshots;
+        OverviewRemoteToggle.IsChecked = _preferences.AllowRemoteScreenshots;
         MinimizeToTrayCheckBox.IsChecked = _preferences.MinimizeToTray;
         StartWithWindowsCheckBox.IsChecked = _preferences.StartWithWindows || _startupService.IsEnabled();
         UpdateRemotePermissionLabels();
@@ -173,6 +192,85 @@ public partial class MainWindow : Window
         AboutPanel.Visibility = NavAbout.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
     }
 
+    private void OnOpenDashboardClick(object sender, RoutedEventArgs e)
+    {
+        OpenBrowserUrl($"{GetEffectiveBackendOrigin()}/dashboard");
+    }
+
+    private void OnOpenGuideClick(object sender, RoutedEventArgs e)
+    {
+        OpenBrowserUrl($"{GetEffectiveBackendOrigin()}/guide");
+    }
+
+    private string GetEffectiveBackendOrigin()
+    {
+        try
+        {
+            return BackendClientService.NormalizeBackendOrigin(BackendUrlTextBox.Text);
+        }
+        catch
+        {
+            return BackendClientService.DefaultProductionUrl;
+        }
+    }
+
+    private static void OpenBrowserUrl(string url)
+    {
+        try
+        {
+            Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
+        }
+        catch
+        {
+            // Ignore shell launch errors on restricted systems
+        }
+    }
+
+    private void OnPasteCodeClick(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            if (Clipboard.ContainsText())
+            {
+                string pasted = Clipboard.GetText().Trim().ToUpperInvariant();
+                if (pasted.Length > 16)
+                {
+                    pasted = pasted[..16];
+                }
+                PairingCodeTextBox.Text = pasted;
+                PairingCodeTextBox.Focus();
+                PairingCodeTextBox.CaretIndex = PairingCodeTextBox.Text.Length;
+            }
+        }
+        catch
+        {
+            // Ignore clipboard lock errors
+        }
+    }
+
+    private void OnPairingCodeTextChanged(object sender, System.Windows.Controls.TextChangedEventArgs e)
+    {
+        if (PairingCodePlaceholder is not null)
+        {
+            PairingCodePlaceholder.Visibility = string.IsNullOrEmpty(PairingCodeTextBox.Text)
+                ? Visibility.Visible
+                : Visibility.Collapsed;
+        }
+    }
+
+    private void OnPairingCodeKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Enter && PairDeviceButton.IsEnabled)
+        {
+            OnPairDeviceClick(sender, e);
+        }
+    }
+
+    private void OnResetServerUrlClick(object sender, RoutedEventArgs e)
+    {
+        BackendUrlTextBox.Text = BackendClientService.DefaultProductionUrl;
+    }
+
     private async void OnSelectAreaClick(object sender, RoutedEventArgs e)
     {
         HideBanner();
@@ -192,6 +290,10 @@ public partial class MainWindow : Window
             if (result == true && overlay.ConfirmedRegion is not null)
             {
                 _currentRegion = overlay.ConfirmedRegion;
+                // Auto-save immediately so beginners never forget to save
+                _regionStore.Save(_currentRegion);
+                _savedRegion = _currentRegion;
+
                 await Task.Delay(120);
                 CaptureAndDisplayPreview(_currentRegion);
                 RefreshSelectionUi();
@@ -215,6 +317,10 @@ public partial class MainWindow : Window
         RefreshMonitorsAndValidation();
         MonitorInfo targetMonitor = GetSelectedMonitor();
         _currentRegion = targetMonitor.ToFullRegion();
+
+        // Auto-save immediately so beginners never forget to save
+        _regionStore.Save(_currentRegion);
+        _savedRegion = _currentRegion;
 
         WindowState previousState = WindowState;
         Hide();
@@ -315,17 +421,31 @@ public partial class MainWindow : Window
         SetRemotePermission(AllowRemoteCheckBox.IsChecked == true);
     }
 
+    private void OnOverviewRemoteToggleChanged(object sender, RoutedEventArgs e)
+    {
+        if (_isInitializing)
+        {
+            return;
+        }
+
+        SetRemotePermission(OverviewRemoteToggle.IsChecked == true);
+    }
+
     private void SetRemotePermission(bool enabled)
     {
         _preferences = _preferences with { AllowRemoteScreenshots = enabled };
         _preferencesStore.Save(_preferences);
 
+        _isInitializing = true;
         if (AllowRemoteCheckBox.IsChecked != enabled)
         {
-            _isInitializing = true;
             AllowRemoteCheckBox.IsChecked = enabled;
-            _isInitializing = false;
         }
+        if (OverviewRemoteToggle.IsChecked != enabled)
+        {
+            OverviewRemoteToggle.IsChecked = enabled;
+        }
+        _isInitializing = false;
 
         UpdateRemotePermissionLabels();
     }
@@ -431,48 +551,66 @@ public partial class MainWindow : Window
             MetricCoordsText.Text = "—";
             MetricSizeText.Text = "—";
             MetricSavedText.Text = "No selection";
+            MetricSavedText.Foreground = BrushSecondary;
 
-            OverviewRegionSummary.Text = "None selected";
-            OverviewRegionCoords.Text = "Open the Screenshot tab to select a capture area.";
+            OverviewRegionSummary.Text = "No area selected yet";
+            OverviewRegionCoords.Text = "Draw any rectangle on your screen or capture your full monitor. Saved automatically.";
+            Step2Badge.Background = BrushAmber;
+            Step2BadgeText.Text = "2";
             return;
         }
 
         MetricMonitorText.Text = _currentRegion.MonitorId;
         MetricCoordsText.Text = $"({_currentRegion.X}, {_currentRegion.Y})";
         MetricSizeText.Text = $"{_currentRegion.Width} × {_currentRegion.Height}";
-        MetricSavedText.Text = isSaved ? "Saved locally" : "Unsaved changes";
+        MetricSavedText.Text = isSaved ? "Saved automatically" : "Unsaved changes";
+        MetricSavedText.Foreground = isSaved ? BrushGreen : BrushAmber;
 
-        OverviewRegionSummary.Text = $"{_currentRegion.Width} × {_currentRegion.Height} px";
-        OverviewRegionCoords.Text = $"{_currentRegion.MonitorId} at ({_currentRegion.X}, {_currentRegion.Y}) • {(isSaved ? "Saved" : "Unsaved")}";
+        OverviewRegionSummary.Text = $"{_currentRegion.Width} × {_currentRegion.Height} px  •  Saved";
+        OverviewRegionCoords.Text = $"Monitor {_currentRegion.MonitorId} at ({_currentRegion.X}, {_currentRegion.Y})";
+        Step2Badge.Background = isSaved ? BrushGreen : BrushAmber;
+        Step2BadgeText.Text = isSaved ? "✓" : "2";
     }
 
     private void UpdateRemotePermissionLabels()
     {
         bool enabled = _preferences.AllowRemoteScreenshots;
-        SidebarRemoteStatusText.Text = enabled ? "ON (Enabled locally)" : "OFF (Protected)";
-        OverviewRemotePermission.Text = enabled ? "Enabled (ON)" : "Disabled (OFF)";
+
+        SidebarRemoteStatusText.Text = enabled ? "ON (Ready)" : "OFF (Protected)";
+        SidebarRemoteStatusText.Foreground = enabled ? BrushGreen : BrushSecondary;
+        SidebarRemoteDot.Fill = enabled ? BrushGreen : BrushMuted;
+
+        OverviewRemoteToggle.Content = enabled ? "ON" : "OFF";
+        Step3Badge.Background = enabled ? BrushGreen : BrushAmber;
+        Step3BadgeText.Text = enabled ? "✓" : "3";
+
         _trayIcon.UpdateRemotePermissionState(enabled);
     }
 
     private async void OnPairDeviceClick(object sender, RoutedEventArgs e)
     {
         string url = BackendUrlTextBox.Text.Trim();
-        string code = PairingCodeTextBox.Text.Trim();
+        if (string.IsNullOrWhiteSpace(url))
+        {
+            url = BackendClientService.DefaultProductionUrl;
+            BackendUrlTextBox.Text = url;
+        }
 
+        string code = PairingCodeTextBox.Text.Trim();
         if (string.IsNullOrWhiteSpace(code))
         {
-            ShowPairingFeedback("Enter a pairing code from the SnapCord web dashboard.");
+            ShowPairingFeedback("Paste your 8-character pairing code from the SnapCord web dashboard first.");
             return;
         }
 
         PairDeviceButton.IsEnabled = false;
-        ShowPairingFeedback("Validating pairing code...");
+        ShowPairingFeedback("Connecting your PC...");
 
         try
         {
             await _backendClient.PairAsync(url, code, Environment.MachineName);
             PairingCodeTextBox.Clear();
-            ShowPairingFeedback("Device paired and encrypted via Windows DPAPI. Starting authenticated HTTPS polling...");
+            ShowPairingFeedback("Connected! Your device token is encrypted locally with Windows DPAPI.");
             _backendClient.StartConnectionLoop(
                 () => _preferences.AllowRemoteScreenshots,
                 () => _savedRegion is not null,
@@ -492,32 +630,66 @@ public partial class MainWindow : Window
     private void OnUnpairDeviceClick(object sender, RoutedEventArgs e)
     {
         _backendClient.Unpair();
-        ShowPairingFeedback("Disconnected and removed local DPAPI device credential.");
+        ShowPairingFeedback("Disconnected and removed local device token.");
         RefreshConnectionUi();
     }
 
     private void RefreshConnectionUi()
     {
         bool isPaired = _backendClient.Credentials is not null;
+        bool isOnline = _backendClient.State == BackendConnectionState.Connected;
+        UnpairDeviceButton.Visibility = isPaired ? Visibility.Visible : Visibility.Collapsed;
         UnpairDeviceButton.IsEnabled = isPaired;
 
-        OverviewConnectionStatus.Text = _backendClient.State switch
+        (string label, SolidColorBrush dotColor) = _backendClient.State switch
         {
-            BackendConnectionState.Connected => "Online (Connected)",
-            BackendConnectionState.Connecting => "Connecting...",
-            BackendConnectionState.Reconnecting => "Reconnecting...",
-            BackendConnectionState.Revoked => "Revoked (Pair again)",
-            BackendConnectionState.Disconnected => "Offline",
-            _ => "Not paired"
+            BackendConnectionState.Connected => ("Online", BrushGreen),
+            BackendConnectionState.Connecting => ("Connecting...", BrushAmber),
+            BackendConnectionState.Reconnecting => ("Reconnecting...", BrushAmber),
+            BackendConnectionState.Revoked => ("Revoked — pair again", BrushRed),
+            BackendConnectionState.Disconnected => ("Offline", BrushMuted),
+            _ => ("Not paired", BrushMuted)
         };
 
-        string hb = _backendClient.LastHeartbeatUtc.HasValue
-            ? $"Last heartbeat: {_backendClient.LastHeartbeatUtc.Value.ToLocalTime():HH:mm:ss}"
-            : (_backendClient.LastStatusMessage ?? "Enter a pairing code below to link this PC.");
+        // Sidebar pill
+        SidebarConnectionText.Text = label;
+        SidebarConnectionText.Foreground = isOnline ? BrushGreen : BrushSecondary;
+        SidebarConnectionDot.Fill = dotColor;
 
-        OverviewConnectionDetail.Text = isPaired
-            ? $"{_backendClient.Credentials!.DeviceName} • {hb}"
-            : hb;
+        // Overview Step 1 badge & pill
+        OverviewConnectionStatus.Text = label;
+        OverviewConnectionStatus.Foreground = isOnline ? BrushGreen : BrushSecondary;
+        Step1Badge.Background = isOnline ? BrushGreen : BrushAmber;
+        Step1BadgeText.Text = isOnline ? "✓" : "1";
+
+        string hb = _backendClient.LastHeartbeatUtc.HasValue
+            ? $"Last sync {_backendClient.LastHeartbeatUtc.Value.ToLocalTime():HH:mm:ss}"
+            : (_backendClient.LastStatusMessage ?? "Open the SnapCord Web Dashboard, click 'Pair a New PC', and paste your code below.");
+
+        if (isPaired && _backendClient.Credentials!.BackendUrl.Contains("localhost", StringComparison.OrdinalIgnoreCase) && !isOnline)
+        {
+            OverviewConnectionDetail.Text =
+                "Saved token points to old local dev server (localhost:4000). Paste a new code from the Web Dashboard and click Connect This PC to switch to the official server.";
+        }
+        else if (isPaired)
+        {
+            OverviewConnectionDetail.Text = $"Linked as {_backendClient.Credentials!.DeviceName} • {hb}";
+        }
+        else
+        {
+            OverviewConnectionDetail.Text = "Open the SnapCord Web Dashboard, click 'Pair a New PC', and paste your 8-character code below.";
+        }
+
+        // Discord Status Tab live card
+        DiscordStatusDot.Fill = dotColor;
+        DiscordConnectionHeading.Text = isOnline
+            ? $"Online — {_backendClient.Credentials!.DeviceName}"
+            : (isPaired ? $"{label} — {_backendClient.Credentials!.DeviceName}" : "Not paired yet");
+        DiscordConnectionSubtext.Text = isOnline
+            ? $"Connected to SnapCord cloud ({hb}). Make sure your Discord server/channel is authorized on the Web Dashboard, then type /screenshot in Discord."
+            : (isPaired
+                ? hb
+                : "Go to Home & Setup, paste your pairing code from the Web Dashboard, and click Connect This PC.");
     }
 
     private void ShowPairingFeedback(string message)

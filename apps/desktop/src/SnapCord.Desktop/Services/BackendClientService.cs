@@ -26,6 +26,7 @@ public sealed record DesktopCaptureOutcome(
 
 public sealed class BackendClientService : IDisposable
 {
+    public const string DefaultProductionUrl = "https://snapcord-five.vercel.app";
     private const string ClientVersion = "1.0.0";
     private const int DefaultPollIntervalMs = 4000;
     private const int MinPollIntervalMs = 3000;
@@ -52,22 +53,35 @@ public sealed class BackendClientService : IDisposable
         State = Credentials is not null ? BackendConnectionState.Disconnected : BackendConnectionState.NotPaired;
     }
 
+    public static string NormalizeBackendOrigin(string? rawUrl)
+    {
+        string candidate = string.IsNullOrWhiteSpace(rawUrl) ? DefaultProductionUrl : rawUrl.Trim();
+        if (!candidate.Contains("://", StringComparison.Ordinal))
+        {
+            candidate = $"https://{candidate}";
+        }
+
+        if (!Uri.TryCreate(candidate, UriKind.Absolute, out Uri? baseUri) ||
+            (baseUri.Scheme != Uri.UriSchemeHttp && baseUri.Scheme != Uri.UriSchemeHttps))
+        {
+            throw new ArgumentException("Enter a valid https:// SnapCord server URL.");
+        }
+
+        // Always strip accidental paths like /dashboard or /download so API routes never 405.
+        return baseUri.GetLeftPart(UriPartial.Authority).TrimEnd('/');
+    }
+
     public async Task<PairedDeviceCredentials> PairAsync(
         string backendBaseUrl,
         string pairingCode,
         string deviceName,
         CancellationToken ct = default)
     {
-        string normalizedBase = backendBaseUrl.Trim().TrimEnd('/');
-        if (!Uri.TryCreate(normalizedBase, UriKind.Absolute, out Uri? baseUri) ||
-            (baseUri.Scheme != Uri.UriSchemeHttp && baseUri.Scheme != Uri.UriSchemeHttps))
-        {
-            throw new ArgumentException("Enter a valid http:// or https:// SnapCord API URL.");
-        }
+        string normalizedBase = NormalizeBackendOrigin(backendBaseUrl);
 
         var payload = new
         {
-            code = pairingCode.Trim(),
+            code = pairingCode.Trim().ToUpperInvariant(),
             deviceName = string.IsNullOrWhiteSpace(deviceName) ? Environment.MachineName : deviceName.Trim(),
             clientVersion = ClientVersion
         };
@@ -79,9 +93,20 @@ public sealed class BackendClientService : IDisposable
 
         if (!response.IsSuccessStatusCode)
         {
-            string body = await response.Content.ReadAsStringAsync(ct);
-            throw new InvalidOperationException(
-                $"Pairing failed ({(int)response.StatusCode}). Verify the code is valid and not expired. {body}");
+            string friendly = $"Pairing failed (HTTP {(int)response.StatusCode}). Verify the code is valid and not expired.";
+            try
+            {
+                ApiErrorEnvelope? err = await response.Content.ReadFromJsonAsync<ApiErrorEnvelope>(cancellationToken: ct);
+                if (!string.IsNullOrWhiteSpace(err?.Error?.Message))
+                {
+                    friendly = err.Error.Message;
+                }
+            }
+            catch
+            {
+                // Keep default friendly error message.
+            }
+            throw new InvalidOperationException(friendly);
         }
 
         PairResponseDto? result = await response.Content.ReadFromJsonAsync<PairResponseDto>(cancellationToken: ct);
@@ -493,5 +518,20 @@ public sealed class BackendClientService : IDisposable
 
         [JsonPropertyName("maxBytes")]
         public int MaxBytes { get; set; }
+    }
+
+    private sealed class ApiErrorEnvelope
+    {
+        [JsonPropertyName("error")]
+        public ApiErrorDetail? Error { get; set; }
+    }
+
+    private sealed class ApiErrorDetail
+    {
+        [JsonPropertyName("code")]
+        public string? Code { get; set; }
+
+        [JsonPropertyName("message")]
+        public string? Message { get; set; }
     }
 }
