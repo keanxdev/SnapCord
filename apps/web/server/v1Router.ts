@@ -1,14 +1,13 @@
-import {
-  SCREENSHOT_LIMITS,
-  type CompleteCaptureRequest,
-  type CreateCaptureUploadUrlResponse,
-  type CreatePairingCodeResponse,
-  type DeviceHeartbeatRequest,
-  type DeviceHeartbeatResponse,
-  type DevicePollResponse,
-  type FailCaptureRequest,
-  type RedeemPairingCodeRequest,
-  type RedeemPairingCodeResponse,
+import type {
+  CompleteCaptureRequest,
+  CreateCaptureUploadUrlResponse,
+  CreatePairingCodeResponse,
+  DeviceHeartbeatRequest,
+  DeviceHeartbeatResponse,
+  DevicePollResponse,
+  FailCaptureRequest,
+  RedeemPairingCodeRequest,
+  RedeemPairingCodeResponse,
 } from "@snapcord/contracts";
 import type { ServerlessConfig } from "./config.js";
 import {
@@ -18,7 +17,7 @@ import {
   normalizePairingCode,
 } from "./crypto.js";
 import type { DiscordRestClient } from "./discordRest.js";
-import { validatePngBuffer } from "./pngValidator.js";
+import { SCREENSHOT_LIMITS, validatePngBuffer } from "./pngValidator.js";
 import type { DeviceRecord, ServerlessStore } from "./store.js";
 
 function json(body: unknown, status = 200): Response {
@@ -367,18 +366,19 @@ export async function handleV1Request(
       try {
         const pngBuffer = await store.downloadTemporaryScreenshot(storagePath);
         const validation = validatePngBuffer(pngBuffer);
-        if (!validation.valid) {
+        if (validation.valid === false) {
+          const invalidReason = validation.reason;
           await store.failScreenshotRequest(requestId, "INVALID_PNG", "failed");
           if (reqRecord.interactionToken && config.discordClientId) {
             await discordRest
               .editOriginalMessage(
                 config.discordClientId,
                 reqRecord.interactionToken,
-                `Screenshot failed validation: ${validation.reason}`,
+                `Screenshot failed validation: ${invalidReason}`,
               )
               .catch(() => {});
           }
-          return apiError("INVALID_PNG", validation.reason, 400);
+          return apiError("INVALID_PNG", invalidReason, 400);
         }
 
         if (reqRecord.interactionToken && config.discordClientId) {

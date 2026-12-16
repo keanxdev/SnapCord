@@ -49,3 +49,6 @@ Desktop.ini
 !assets/branding/**/*.png
 tmp/
 temp/
+
+.vercel/
+.vercel
