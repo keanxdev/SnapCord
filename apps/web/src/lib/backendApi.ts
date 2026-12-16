@@ -6,7 +6,7 @@ import type {
 import { webEnv } from "./env";
 
 function getApiBase(): string {
-  return (webEnv.apiBaseUrl || "http://localhost:4000").replace(/\/+$/, "");
+  return webEnv.apiBaseUrl ? webEnv.apiBaseUrl.replace(/\/+$/, "") : "";
 }
 
 async function apiRequest<T>(

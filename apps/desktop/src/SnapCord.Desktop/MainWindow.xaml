@@ -403,7 +403,7 @@
                                       FontSize="13"
                                       Checked="OnStartWithWindowsChanged"
                                       Unchecked="OnStartWithWindowsChanged" />
-                            <TextBlock Text="Closing the window keeps your paired WebSocket connection active in the system tray. Use the tray icon menu to toggle remote screenshots or exit completely."
+                            <TextBlock Text="Closing the window keeps your paired HTTPS polling connection active in the system tray. Use the tray icon menu to toggle remote screenshots or exit completely."
                                        Foreground="{StaticResource TextMuted}"
                                        FontSize="12"
                                        TextWrapping="Wrap"

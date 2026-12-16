@@ -6,13 +6,13 @@ Milestones are executed strictly in order (`M0` through `M6`). Each milestone us
 
 | Milestone | Branch | Status | Target Focus |
 |---|---|---|---|
-| **M0** — Project Foundation and Engineering Setup | `feat/m0-project-foundation` | Completed (Supabase CLI / pnpm install pending before M2) | Environment audit, monorepo, contracts, docs, GitHub/Supabase verification |
+| **M0** — Project Foundation and Engineering Setup | `feat/m0-project-foundation` | Completed | Environment audit, monorepo, contracts, docs, GitHub/Supabase verification |
 | **M1** — Windows Screenshot Prototype | `feat/m1-screenshot-prototype` | Completed | Native WPF app, selection overlay, physical-pixel capture, PNG preview |
 | **M2** — Website and Discord Account Authentication | `feat/m2-website-auth` | Completed (Migration applied remotely) | React website, Supabase Discord OAuth2, `profiles` migration + RLS, dashboard |
-| **M3** — Device Pairing and Backend Connection | `feat/m3-device-pairing` | Completed (Migration applied remotely) | Pairing codes, DPAPI storage, Fastify API, WSS hub, heartbeat, revocation |
-| **M4** — Discord Bot and Commands | `feat/m4-discord-bot` | Completed (Migration applied remotely) | Centralized Discord.js bot, `/screenshot` & `/status`, guild/channel auth, rate limits |
-| **M5** — Complete Screenshot Integration | `feat/m5-screenshot-integration` | Completed (Migration applied remotely) | End-to-end Discord -> Backend -> Desktop -> PNG upload -> Discord attachment |
-| **M6** — Hardening, Testing, Packaging, and Release | `feat/m6-release-hardening` | Completed (v1.0.0) | Multi-monitor & mixed-DPI, tray polish, security audit, Windows installer, v1.0 |
+| **M3** — Device Pairing and Backend Connection | `feat/m3-device-pairing` | Completed (Migration applied remotely) | Pairing codes, DPAPI storage, initial REST/heartbeat/revocation |
+| **M4** — Discord Bot and Commands | `feat/m4-discord-bot` | Completed (Migration applied remotely) | Centralized official bot logic, `/screenshot` & `/status`, guild/channel auth, rate limits |
+| **M5** — Complete Screenshot Integration | `feat/m5-screenshot-integration` | Completed (Migration applied remotely) | End-to-end Discord -> Backend -> Desktop -> PNG validation -> Discord attachment |
+| **M6** — Hardening, Serverless Migration, Packaging, and Release | `feat/m6-release-hardening` | Completed (Migration applied remotely) | Vercel Functions + Discord HTTP Interactions + desktop HTTPS polling + private Supabase Storage migration, multi-monitor & mixed-DPI, tray polish, security audit, Windows installer, v1.0 |
 
 ---
 
@@ -26,7 +26,6 @@ Milestones are executed strictly in order (`M0` through `M6`). Each milestone us
 - [x] Define initial shared TypeScript contracts in `packages/contracts`
 - [x] Create `README.md`, `GEMINI.md`, and all `docs/*.md` baseline files
 - [x] Create `.env.example` templates with placeholders only (no secrets committed)
-- [ ] **Pre-M2 Infrastructure Prerequisite (Blocked in M0):** Install `pnpm` and `supabase` CLI locally, then inspect remote Supabase project `kixofatnvkympeijukpf` (existing tables, migrations, RLS policies, Auth providers) before writing M2 migrations.
 
 ---
 
@@ -54,7 +53,7 @@ Milestones are executed strictly in order (`M0` through `M6`). Each milestone us
 - [x] Build Landing page, Download page, OAuth callback handler, and Dashboard (Account, Device, Discord Integration, Screenshot Settings, Download cards) with loading/error/empty states and zero fabricated live statuses
 - [x] Add Vitest unit & component tests for immutable Discord ID extraction and pages
 - [x] Document Discord Developer Portal & Supabase Auth callback configuration in `docs/DATABASE.md`
-- [ ] **Pending user credentials / CLI:** Inspect remote Supabase project `kixofatnvkympeijukpf`, push `20261217000001_create_profiles.sql`, configure Discord OAuth Client ID/Secret in Supabase Dashboard, and run live end-to-end Discord login test
+- [ ] **Pending production setup:** Configure Discord OAuth Client ID/Secret in Supabase Dashboard and run live end-to-end Discord login test on Vercel
 
 ---
 
@@ -63,11 +62,11 @@ Milestones are executed strictly in order (`M0` through `M6`). Each milestone us
 ### Deliverables
 - [x] Install official Supabase CLI (`v3.6.0`) as workspace devDependency (`corepack pnpm exec supabase`)
 - [x] Author additive migration for `devices` and `device_pairing_codes` with strict RLS and column-level hash protection (`supabase/migrations/20261217000002_create_devices_and_pairing.sql`)
-- [x] Build Fastify REST API + `ws` authenticated desktop WebSocket hub in `apps/server` (pairing code generation, single-use redemption, device listing, instant revocation, token rotation, 20s heartbeat + timeout sweep)
-- [x] Implement Windows DPAPI (`DataProtectionScope.CurrentUser`) credential storage (`DpapiCredentialStore`) and outbound `ClientWebSocket` heartbeat/reconnect client (`BackendClientService`) in `apps/desktop`
+- [x] Build initial pairing code generation, single-use redemption, device listing, instant revocation, token rotation, and heartbeat tracking
+- [x] Implement Windows DPAPI (`DataProtectionScope.CurrentUser`) credential storage (`DpapiCredentialStore`) in `apps/desktop`
 - [x] Wire live pairing code generation, device listing, and device unlinking in `apps/web` Dashboard
-- [x] Verify with automated Fastify + WebSocket integration tests, Windows DPAPI encryption tests, and full monorepo builds
-- [ ] **Pending user Supabase account switch:** Re-authenticate Supabase CLI (`corepack pnpm exec supabase login`) with the account owning `kixofatnvkympeijukpf` (current CLI session only sees `RecoverEase` / `kwsezszstdagzllbyjuk`), then inspect and push M2 + M3 migrations
+- [x] Verify with automated integration tests, Windows DPAPI encryption tests, and full monorepo builds
+- *(Note: The initial M3 desktop WebSocket transport is superseded by authenticated HTTPS polling in M6 per ADR-007.)*
 
 ---
 
@@ -76,11 +75,10 @@ Milestones are executed strictly in order (`M0` through `M6`). Each milestone us
 ### Deliverables
 - [x] Verify remote Supabase project `kixofatnvkympeijukpf` is dedicated and empty, and apply M2, M3, and M4 additive migrations (`supabase db push --remote`)
 - [x] Author `discord_guilds` and `discord_channels` migration with strict RLS (`supabase/migrations/20261217000003_create_discord_guilds_and_channels.sql`)
-- [x] Integrate centralized official Discord.js v14 bot (`DiscordBotService`, minimal `GatewayIntentBits.Guilds` intent) into `apps/server`
-- [x] Register `/screenshot` and `/status` slash commands via Discord REST API (no user-supplied bot tokens)
-- [x] Enforce immutable Discord User ID lookup, authorized guild/channel verification, paired device & live WSS check, local consent check, saved region check, and per-user/per-device sliding-window rate limits
+- [x] Implement `/screenshot` and `/status` command handlers, immutable Discord User ID lookup, authorized guild/channel verification, paired device check, local consent check, saved region check, and per-user/per-device sliding-window rate limits
 - [x] Wire guild/channel authorization REST endpoints (`GET/PUT/DELETE /api/v1/discord/guilds`) and Dashboard UI (`apps/web`)
 - [x] Verify with automated Vitest tests covering all `/screenshot` and `/status` authorization, error, and rate-limit paths
+- *(Note: The initial M4 Discord.js Gateway transport is superseded by Discord HTTP Interactions + Ed25519 + REST follow-ups in M6 per ADR-007.)*
 
 ---
 
@@ -88,20 +86,24 @@ Milestones are executed strictly in order (`M0` through `M6`). Each milestone us
 
 ### Deliverables
 - [x] Author and apply `screenshot_requests` metadata-only migration with RLS (`supabase/migrations/20261217000004_create_screenshot_requests.sql`)
-- [x] Build `CaptureCoordinator` and `pngValidator` (`apps/server/src/capture/`) enforcing single-use request IDs, device ownership, PNG magic-byte/dimension/8 MiB size validation, duplicate/replay rejection, and bounded timeouts
-- [x] Wire WSS `capture.request` / `capture.started` / `capture.failed` and authenticated `POST /api/v1/captures/:requestId/upload` into `DeviceHub` and Fastify
-- [x] Connect `DiscordCommandHandler` -> `CaptureCoordinator` -> ephemeral Discord PNG attachment delivery with immediate buffer release
-- [x] Implement on-demand capture, strict local `Allow Remote Screenshots` gate, and authenticated HTTPS PNG upload in `apps/desktop` (`BackendClientService` + `MainWindow`)
+- [x] Build capture coordination & PNG magic-byte/dimension/8 MiB validation enforcing single-use request IDs, device ownership, duplicate/replay rejection, and bounded timeouts
+- [x] Implement on-demand capture and strict local `Allow Remote Screenshots` gate in `apps/desktop`
 - [x] Verify end-to-end flow, cross-device spoofing rejection, invalid PNG rejection, duplicate upload rejection, and `PERMISSION_DISABLED` path via automated Vitest integration tests
+- *(Note: Direct backend PNG upload is superseded by short-lived signed uploads to private Supabase Storage with immediate post-delivery deletion in M6 per ADR-008.)*
 
 ---
 
-## M6 — Hardening, Testing, Packaging, and Release
+## M6 — Hardening, Serverless Migration, Testing, Packaging, and Release
+
+> **Architecture Update (ADR-007 & ADR-008):** Before v1.0 deployment, SnapCord transitions from the M3–M5 persistent Node.js / WebSocket / Discord Gateway prototype to a **serverless Vercel Functions + Discord HTTP Interactions + authenticated desktop HTTPS polling + private Supabase Storage** architecture (zero Railway / persistent backend host requirement).
 
 ### Deliverables
-- [x] Multi-monitor display selector (`TargetMonitorComboBox`) + live `SystemEvents.DisplaySettingsChanged` listener for monitor disconnects and resolution changes
-- [x] Windows system tray integration (`TrayIconService`) with `Open SnapCord`, 1-click `Allow Remote Screenshots` toggle, and explicit `Exit SnapCord`, plus minimize-to-tray on close
-- [x] Per-user Start with Windows registry toggle (`StartupService`, `HKCU\...\Run`, `--minimized` launch support)
-- [x] Reproducible Windows x64 publish script (`apps/desktop/packaging/publish-win-x64.ps1`) and Inno Setup 6 installer script (`apps/desktop/packaging/SnapCord.iss`)
-- [x] Version bumped to `1.0.0` across monorepo, desktop app, and web download page
-- [x] Full regression verification across `apps/server`, `apps/web`, `packages/contracts`, `apps/desktop`, and Windows x64 `dotnet publish`
+- [x] Document revised serverless deployment & communication architecture across `docs/`, `README.md`, `GEMINI.md`, and `packages/contracts` (ADR-007 & ADR-008)
+- [x] Apply additive Supabase migration (`20261217000005_serverless_polling_and_storage.sql`): add `screenshot_requests` serverless follow-up & temporary storage metadata (`interaction_token` revoked from client roles, `storage_object_path`, `claimed_at`), polling index, and provision private `temporary-screenshots` Storage bucket (`public = false`, `8 MiB`, `image/png`)
+- [x] Implement stateless Vercel Functions API (`apps/web/api/discord/interactions.ts` with Ed25519 verification + `PING`/`PONG` + deferred ephemeral ACK + Discord REST follow-ups, plus `apps/web/api/v1/[...path].ts` pairing, devices, guilds, polling, heartbeat, signed upload URL, completion, and failure endpoints) and Discord REST slash command registration script (`apps/web/scripts/register-discord-commands.mjs`)
+- [x] Replace desktop WebSocket client in `apps/desktop` with authenticated HTTPS polling (~3–5 s idle, bounded exponential backoff), short-lived signed Storage PNG upload, and `/complete` / `/fail` notifications
+- [x] Remove mandatory persistent WebSocket server/client and Discord Gateway client requirements
+- [x] Multi-monitor & mixed-DPI verification, monitor disconnect / resolution change handling
+- [x] System tray integration (`TrayIconService`), startup option (`StartupService`), network reconnect resilience
+- [x] Full security & RLS audit (Ed25519 verification, DPAPI, private Storage isolation, immediate object cleanup, zero leaked secrets)
+- [x] Windows installer packaging (`apps/desktop/packaging/`), `v1.0.0` versioning, update strategy, Vercel deployment config (`apps/web/vercel.json`), and v1.0 release readiness

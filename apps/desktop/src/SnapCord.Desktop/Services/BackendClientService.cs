@@ -1,9 +1,7 @@
+using System.Net;
 using System.Net.Http;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
-using System.Net.WebSockets;
-using System.Text;
-using System.Text.Json;
 using System.Text.Json.Serialization;
 using SnapCord.Core.Capture;
 using SnapCord.Desktop.Security;
@@ -29,7 +27,10 @@ public sealed record DesktopCaptureOutcome(
 public sealed class BackendClientService : IDisposable
 {
     private const string ClientVersion = "1.0.0";
-    private static readonly TimeSpan HeartbeatInterval = TimeSpan.FromSeconds(20);
+    private const int DefaultPollIntervalMs = 4000;
+    private const int MinPollIntervalMs = 3000;
+    private const int MaxPollIntervalMs = 10000;
+    private const int MaxBackoffSeconds = 30;
 
     private readonly DpapiCredentialStore _credentialStore;
     private readonly HttpClient _httpClient = new() { Timeout = TimeSpan.FromSeconds(20) };
@@ -61,7 +62,7 @@ public sealed class BackendClientService : IDisposable
         if (!Uri.TryCreate(normalizedBase, UriKind.Absolute, out Uri? baseUri) ||
             (baseUri.Scheme != Uri.UriSchemeHttp && baseUri.Scheme != Uri.UriSchemeHttps))
         {
-            throw new ArgumentException("Enter a valid http:// or https:// backend URL.");
+            throw new ArgumentException("Enter a valid http:// or https:// SnapCord API URL.");
         }
 
         var payload = new
@@ -97,7 +98,7 @@ public sealed class BackendClientService : IDisposable
 
         _credentialStore.Save(credentials);
         Credentials = credentials;
-        UpdateState(BackendConnectionState.Disconnected, "Paired successfully. Connecting...");
+        UpdateState(BackendConnectionState.Disconnected, "Paired successfully. Starting HTTPS polling...");
         return credentials;
     }
 
@@ -116,7 +117,7 @@ public sealed class BackendClientService : IDisposable
         _loopCts = new CancellationTokenSource();
         CancellationToken ct = _loopCts.Token;
         _loopTask = Task.Run(
-            () => RunWebSocketLoopAsync(Credentials, isRemoteEnabled, hasSavedRegion, onCaptureRequested, ct),
+            () => RunHttpsPollingLoopAsync(Credentials, isRemoteEnabled, hasSavedRegion, onCaptureRequested, ct),
             ct);
     }
 
@@ -140,7 +141,7 @@ public sealed class BackendClientService : IDisposable
         UpdateState(BackendConnectionState.NotPaired, "Unpaired locally.");
     }
 
-    private async Task RunWebSocketLoopAsync(
+    private async Task RunHttpsPollingLoopAsync(
         PairedDeviceCredentials creds,
         Func<bool> isRemoteEnabled,
         Func<bool> hasSavedRegion,
@@ -148,36 +149,65 @@ public sealed class BackendClientService : IDisposable
         CancellationToken ct)
     {
         int backoffSeconds = 2;
-        Uri wsUri = BuildWebSocketUri(creds.BackendUrl);
+        bool hasConnectedOnce = false;
+
+        UpdateState(BackendConnectionState.Connecting, "Connecting via authenticated HTTPS polling...");
 
         while (!ct.IsCancellationRequested)
         {
-            using var ws = new ClientWebSocket();
-            ws.Options.SetRequestHeader("Authorization", $"Bearer {creds.DeviceToken}");
-
+            int nextDelayMs = DefaultPollIntervalMs;
             try
             {
-                UpdateState(
-                    backoffSeconds == 2 ? BackendConnectionState.Connecting : BackendConnectionState.Reconnecting,
-                    $"Connecting to {wsUri.Host}...");
+                using var pollRequest = new HttpRequestMessage(
+                    HttpMethod.Get,
+                    $"{creds.BackendUrl}/api/v1/devices/poll");
+                pollRequest.Headers.Authorization = new AuthenticationHeaderValue("Bearer", creds.DeviceToken);
+                pollRequest.Headers.TryAddWithoutValidation("X-SnapCord-Client-Version", ClientVersion);
+                pollRequest.Headers.TryAddWithoutValidation(
+                    "X-SnapCord-Remote-Enabled",
+                    isRemoteEnabled() ? "true" : "false");
+                pollRequest.Headers.TryAddWithoutValidation(
+                    "X-SnapCord-Has-Region",
+                    hasSavedRegion() ? "true" : "false");
 
-                await ws.ConnectAsync(wsUri, ct);
-                backoffSeconds = 2;
-                UpdateState(BackendConnectionState.Connected, "Connected via authenticated WebSocket.");
+                using HttpResponseMessage response = await _httpClient.SendAsync(pollRequest, ct);
 
-                await SendHeartbeatAsync(ws, isRemoteEnabled(), hasSavedRegion(), ct);
-
-                using var hbCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-                Task receiveTask = ReceiveLoopAsync(ws, creds, isRemoteEnabled, hasSavedRegion, onCaptureRequested, hbCts.Token);
-                Task heartbeatTask = HeartbeatLoopAsync(ws, isRemoteEnabled, hasSavedRegion, hbCts.Token);
-
-                await Task.WhenAny(receiveTask, heartbeatTask);
-                hbCts.Cancel();
-
-                if (ws.CloseStatus == (WebSocketCloseStatus)4001 || ws.CloseStatus == (WebSocketCloseStatus)4003)
+                if (response.StatusCode == HttpStatusCode.Unauthorized ||
+                    response.StatusCode == HttpStatusCode.Forbidden)
                 {
-                    UpdateState(BackendConnectionState.Revoked, "Device credential was revoked or rotated. Please pair again.");
+                    UpdateState(
+                        BackendConnectionState.Revoked,
+                        $"Device credential rejected ({(int)response.StatusCode}). Please pair this PC again.");
                     return;
+                }
+
+                if (!response.IsSuccessStatusCode)
+                {
+                    throw new HttpRequestException($"Poll returned HTTP {(int)response.StatusCode}.");
+                }
+
+                PollResponseDto? pollData = await response.Content.ReadFromJsonAsync<PollResponseDto>(cancellationToken: ct);
+                backoffSeconds = 2;
+                hasConnectedOnce = true;
+                LastHeartbeatUtc = DateTimeOffset.UtcNow;
+
+                if (pollData?.NextPollMs is int serverPollMs)
+                {
+                    nextDelayMs = Math.Clamp(serverPollMs, MinPollIntervalMs, MaxPollIntervalMs);
+                }
+
+                UpdateState(BackendConnectionState.Connected, "Connected via authenticated HTTPS polling.");
+
+                if (pollData?.PendingRequest is { } pending &&
+                    !string.IsNullOrWhiteSpace(pending.RequestId))
+                {
+                    await HandleCaptureRequestAsync(
+                        creds,
+                        pending,
+                        isRemoteEnabled,
+                        hasSavedRegion,
+                        onCaptureRequested,
+                        ct);
                 }
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested)
@@ -185,20 +215,19 @@ public sealed class BackendClientService : IDisposable
                 UpdateState(BackendConnectionState.Disconnected, "Disconnected.");
                 return;
             }
-            catch (WebSocketException ex) when (ex.Message.Contains("401", StringComparison.Ordinal))
-            {
-                UpdateState(BackendConnectionState.Revoked, "Device token rejected (401). Please pair this PC again.");
-                return;
-            }
             catch (Exception ex)
             {
-                UpdateState(BackendConnectionState.Reconnecting, $"Connection lost ({ex.Message}). Retrying in {backoffSeconds}s...");
+                int jitterMs = Random.Shared.Next(0, 750);
+                nextDelayMs = backoffSeconds * 1000 + jitterMs;
+                UpdateState(
+                    hasConnectedOnce ? BackendConnectionState.Reconnecting : BackendConnectionState.Connecting,
+                    $"Polling retry in {backoffSeconds}s ({ex.Message})");
+                backoffSeconds = Math.Min(MaxBackoffSeconds, backoffSeconds * 2);
             }
 
             try
             {
-                await Task.Delay(TimeSpan.FromSeconds(backoffSeconds), ct);
-                backoffSeconds = Math.Min(30, backoffSeconds * 2);
+                await Task.Delay(nextDelayMs, ct);
             }
             catch (OperationCanceledException)
             {
@@ -207,228 +236,199 @@ public sealed class BackendClientService : IDisposable
         }
     }
 
-    private async Task HeartbeatLoopAsync(
-        ClientWebSocket ws,
-        Func<bool> isRemoteEnabled,
-        Func<bool> hasSavedRegion,
-        CancellationToken ct)
-    {
-        using var timer = new PeriodicTimer(HeartbeatInterval);
-        while (await timer.WaitForNextTickAsync(ct))
-        {
-            if (ws.State != WebSocketState.Open) break;
-            await SendHeartbeatAsync(ws, isRemoteEnabled(), hasSavedRegion(), ct);
-        }
-    }
-
-    private async Task ReceiveLoopAsync(
-        ClientWebSocket ws,
-        PairedDeviceCredentials creds,
-        Func<bool> isRemoteEnabled,
-        Func<bool> hasSavedRegion,
-        Func<Task<DesktopCaptureOutcome>> onCaptureRequested,
-        CancellationToken ct)
-    {
-        byte[] buffer = new byte[8192];
-        while (ws.State == WebSocketState.Open && !ct.IsCancellationRequested)
-        {
-            WebSocketReceiveResult result = await ws.ReceiveAsync(buffer, ct);
-            if (result.MessageType == WebSocketMessageType.Close)
-            {
-                break;
-            }
-
-            if (result.MessageType != WebSocketMessageType.Text)
-            {
-                continue;
-            }
-
-            string json = Encoding.UTF8.GetString(buffer, 0, result.Count);
-            using JsonDocument doc = JsonDocument.Parse(json);
-            if (!doc.RootElement.TryGetProperty("type", out JsonElement typeProp))
-            {
-                continue;
-            }
-
-            string? msgType = typeProp.GetString();
-            if (msgType == "device.heartbeat.ack")
-            {
-                LastHeartbeatUtc = DateTimeOffset.UtcNow;
-                StateChanged?.Invoke();
-            }
-            else if (msgType == "capture.request")
-            {
-                string requestId = doc.RootElement.TryGetProperty("requestId", out JsonElement idEl)
-                    ? idEl.GetString() ?? string.Empty
-                    : string.Empty;
-                string expiresAtRaw = doc.RootElement.TryGetProperty("expiresAt", out JsonElement expEl)
-                    ? expEl.GetString() ?? string.Empty
-                    : string.Empty;
-
-                if (!string.IsNullOrWhiteSpace(requestId))
-                {
-                    await HandleCaptureRequestAsync(
-                        ws, creds, requestId, expiresAtRaw, isRemoteEnabled, hasSavedRegion, onCaptureRequested, ct);
-                }
-            }
-        }
-    }
-
     private async Task HandleCaptureRequestAsync(
-        ClientWebSocket ws,
         PairedDeviceCredentials creds,
-        string requestId,
-        string expiresAtRaw,
+        PendingCaptureRequestDto pending,
         Func<bool> isRemoteEnabled,
         Func<bool> hasSavedRegion,
         Func<Task<DesktopCaptureOutcome>> onCaptureRequested,
         CancellationToken ct)
     {
-        if (DateTimeOffset.TryParse(expiresAtRaw, out DateTimeOffset expiresAt) && expiresAt <= DateTimeOffset.UtcNow)
+        string requestId = pending.RequestId.Trim();
+
+        // Only accept typed saved-region screenshot requests; reject any unexpected command shape.
+        if (!string.Equals(pending.Region, "saved", StringComparison.Ordinal))
         {
-            await SendJsonAsync(ws, new
-            {
-                type = "capture.failed",
-                version = 1,
+            await ReportFailureAsync(
+                creds,
                 requestId,
-                code = "REQUEST_EXPIRED",
-                message = "Screenshot request expired before capture began."
-            }, ct);
+                "INVALID_REQUEST",
+                "Only saved-region screenshot requests are supported.",
+                ct);
             return;
         }
 
-        // Strict local consent check — never capture when Remote Screenshots is OFF
+        if (DateTimeOffset.TryParse(pending.ExpiresAt, out DateTimeOffset expiresAt) &&
+            expiresAt <= DateTimeOffset.UtcNow)
+        {
+            await ReportFailureAsync(
+                creds,
+                requestId,
+                "REQUEST_EXPIRED",
+                "Screenshot request expired before capture began.",
+                ct);
+            return;
+        }
+
+        // Strict local consent check — never capture when Allow Remote Screenshots is OFF.
         if (!isRemoteEnabled())
         {
-            await SendJsonAsync(ws, new
-            {
-                type = "capture.failed",
-                version = 1,
+            await ReportFailureAsync(
+                creds,
                 requestId,
-                code = "PERMISSION_DISABLED",
-                message = "Remote screenshots are disabled on this PC."
-            }, ct);
+                "PERMISSION_DISABLED",
+                "Remote screenshots are disabled on this PC.",
+                ct);
             return;
         }
 
         if (!hasSavedRegion())
         {
-            await SendJsonAsync(ws, new
-            {
-                type = "capture.failed",
-                version = 1,
+            await ReportFailureAsync(
+                creds,
                 requestId,
-                code = "NO_REGION_SELECTED",
-                message = "No screenshot region is saved on this PC."
-            }, ct);
+                "NO_REGION_SELECTED",
+                "No screenshot region is saved on this PC.",
+                ct);
             return;
         }
-
-        await SendJsonAsync(ws, new
-        {
-            type = "capture.started",
-            version = 1,
-            requestId
-        }, ct);
 
         DesktopCaptureOutcome outcome = await onCaptureRequested();
         if (!outcome.Success || outcome.Result is null)
         {
-            await SendJsonAsync(ws, new
-            {
-                type = "capture.failed",
-                version = 1,
+            await ReportFailureAsync(
+                creds,
                 requestId,
-                code = outcome.FailureCode ?? "CAPTURE_FAILED",
-                message = outcome.FailureMessage ?? "Desktop capture failed."
-            }, ct);
+                outcome.FailureCode ?? "CAPTURE_FAILED",
+                outcome.FailureMessage ?? "Desktop capture failed.",
+                ct);
             return;
         }
 
         try
         {
-            using var content = new ByteArrayContent(outcome.Result.PngBytes);
-            content.Headers.ContentType = new MediaTypeHeaderValue("image/png");
-
-            using var request = new HttpRequestMessage(
+            // Step 1: Obtain short-lived upload authorization for private Supabase Storage.
+            using var urlReq = new HttpRequestMessage(
                 HttpMethod.Post,
-                $"{creds.BackendUrl}/api/v1/captures/{Uri.EscapeDataString(requestId)}/upload")
-            {
-                Content = content
-            };
-            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", creds.DeviceToken);
+                $"{creds.BackendUrl}/api/v1/captures/{Uri.EscapeDataString(requestId)}/upload-url");
+            urlReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", creds.DeviceToken);
 
-            using HttpResponseMessage uploadRes = await _httpClient.SendAsync(request, ct);
-            if (!uploadRes.IsSuccessStatusCode)
+            using HttpResponseMessage urlRes = await _httpClient.SendAsync(urlReq, ct);
+            if (!urlRes.IsSuccessStatusCode)
             {
-                await SendJsonAsync(ws, new
-                {
-                    type = "capture.failed",
-                    version = 1,
+                await ReportFailureAsync(
+                    creds,
                     requestId,
-                    code = "UPLOAD_FAILED",
-                    message = $"Screenshot upload failed ({(int)uploadRes.StatusCode})."
-                }, ct);
+                    "UPLOAD_FAILED",
+                    $"Could not obtain signed upload URL ({(int)urlRes.StatusCode}).",
+                    ct);
                 return;
             }
 
-            await SendJsonAsync(ws, new
+            UploadUrlResponseDto? uploadAuth =
+                await urlRes.Content.ReadFromJsonAsync<UploadUrlResponseDto>(cancellationToken: ct);
+            if (uploadAuth is null ||
+                string.IsNullOrWhiteSpace(uploadAuth.UploadUrl) ||
+                !Uri.TryCreate(uploadAuth.UploadUrl, UriKind.Absolute, out Uri? signedUri) ||
+                (signedUri.Scheme != Uri.UriSchemeHttps && signedUri.Scheme != Uri.UriSchemeHttp))
             {
-                type = "capture.completed",
-                version = 1,
-                requestId,
-                width = outcome.Result.Width,
-                height = outcome.Result.Height,
-                mimeType = "image/png"
-            }, ct);
+                await ReportFailureAsync(
+                    creds,
+                    requestId,
+                    "UPLOAD_FAILED",
+                    "Server returned an invalid signed upload URL.",
+                    ct);
+                return;
+            }
+
+            if (uploadAuth.MaxBytes > 0 && outcome.Result.PngBytes.Length > uploadAuth.MaxBytes)
+            {
+                await ReportFailureAsync(
+                    creds,
+                    requestId,
+                    "UPLOAD_FAILED",
+                    "Captured PNG exceeds the maximum allowed upload size.",
+                    ct);
+                return;
+            }
+
+            // Step 2: Upload PNG bytes directly to private Supabase Storage via the short-lived signed URL.
+            using var storageContent = new ByteArrayContent(outcome.Result.PngBytes);
+            storageContent.Headers.ContentType = new MediaTypeHeaderValue("image/png");
+            using var storageReq = new HttpRequestMessage(HttpMethod.Put, signedUri)
+            {
+                Content = storageContent
+            };
+
+            using HttpResponseMessage storageRes = await _httpClient.SendAsync(storageReq, ct);
+            if (!storageRes.IsSuccessStatusCode)
+            {
+                await ReportFailureAsync(
+                    creds,
+                    requestId,
+                    "UPLOAD_FAILED",
+                    $"Private storage upload failed ({(int)storageRes.StatusCode}).",
+                    ct);
+                return;
+            }
+
+            // Step 3: Notify Vercel API that upload is complete so it validates PNG, delivers to Discord, and cleans up Storage.
+            using var completeReq = new HttpRequestMessage(
+                HttpMethod.Post,
+                $"{creds.BackendUrl}/api/v1/captures/{Uri.EscapeDataString(requestId)}/complete")
+            {
+                Content = JsonContent.Create(new
+                {
+                    width = outcome.Result.Width,
+                    height = outcome.Result.Height,
+                    mimeType = "image/png"
+                })
+            };
+            completeReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", creds.DeviceToken);
+
+            using HttpResponseMessage completeRes = await _httpClient.SendAsync(completeReq, ct);
+            if (!completeRes.IsSuccessStatusCode)
+            {
+                await ReportFailureAsync(
+                    creds,
+                    requestId,
+                    "UPLOAD_FAILED",
+                    $"Screenshot completion failed ({(int)completeRes.StatusCode}).",
+                    ct);
+            }
         }
         catch (Exception ex)
         {
-            await SendJsonAsync(ws, new
-            {
-                type = "capture.failed",
-                version = 1,
-                requestId,
-                code = "UPLOAD_FAILED",
-                message = ex.Message
-            }, ct);
+            await ReportFailureAsync(creds, requestId, "UPLOAD_FAILED", ex.Message, ct);
         }
     }
 
-    private static async Task SendHeartbeatAsync(
-        ClientWebSocket ws,
-        bool remoteEnabled,
-        bool hasSavedRegion,
+    private async Task ReportFailureAsync(
+        PairedDeviceCredentials creds,
+        string requestId,
+        string code,
+        string message,
         CancellationToken ct)
     {
-        await SendJsonAsync(ws, new
+        try
         {
-            type = "device.heartbeat",
-            version = 1,
-            clientVersion = ClientVersion,
-            remoteScreenshotsEnabled = remoteEnabled,
-            hasSavedRegion,
-            sentAt = DateTimeOffset.UtcNow.ToString("O")
-        }, ct);
-    }
-
-    private static async Task SendJsonAsync(ClientWebSocket ws, object payload, CancellationToken ct)
-    {
-        if (ws.State != WebSocketState.Open) return;
-        byte[] bytes = JsonSerializer.SerializeToUtf8Bytes(payload);
-        await ws.SendAsync(bytes, WebSocketMessageType.Text, endOfMessage: true, ct);
-    }
-
-    private static Uri BuildWebSocketUri(string backendBaseUrl)
-    {
-        var uri = new Uri(backendBaseUrl);
-        string wsScheme = uri.Scheme == Uri.UriSchemeHttps ? "wss" : "ws";
-        var builder = new UriBuilder(uri)
+            using var failReq = new HttpRequestMessage(
+                HttpMethod.Post,
+                $"{creds.BackendUrl}/api/v1/captures/{Uri.EscapeDataString(requestId)}/fail")
+            {
+                Content = JsonContent.Create(new
+                {
+                    code,
+                    message
+                })
+            };
+            failReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", creds.DeviceToken);
+            using HttpResponseMessage _ = await _httpClient.SendAsync(failReq, ct);
+        }
+        catch
         {
-            Scheme = wsScheme,
-            Path = "/ws/device"
-        };
-        return builder.Uri;
+            // Best-effort failure notification; request will expire server-side if unreachable.
+        }
     }
 
     private void UpdateState(BackendConnectionState state, string message)
@@ -454,5 +454,44 @@ public sealed class BackendClientService : IDisposable
 
         [JsonPropertyName("deviceName")]
         public string DeviceName { get; set; } = string.Empty;
+    }
+
+    private sealed class PollResponseDto
+    {
+        [JsonPropertyName("serverTime")]
+        public string? ServerTime { get; set; }
+
+        [JsonPropertyName("nextPollMs")]
+        public int? NextPollMs { get; set; }
+
+        [JsonPropertyName("pendingRequest")]
+        public PendingCaptureRequestDto? PendingRequest { get; set; }
+    }
+
+    private sealed class PendingCaptureRequestDto
+    {
+        [JsonPropertyName("requestId")]
+        public string RequestId { get; set; } = string.Empty;
+
+        [JsonPropertyName("region")]
+        public string Region { get; set; } = string.Empty;
+
+        [JsonPropertyName("expiresAt")]
+        public string ExpiresAt { get; set; } = string.Empty;
+    }
+
+    private sealed class UploadUrlResponseDto
+    {
+        [JsonPropertyName("requestId")]
+        public string RequestId { get; set; } = string.Empty;
+
+        [JsonPropertyName("uploadUrl")]
+        public string UploadUrl { get; set; } = string.Empty;
+
+        [JsonPropertyName("storagePath")]
+        public string StoragePath { get; set; } = string.Empty;
+
+        [JsonPropertyName("maxBytes")]
+        public int MaxBytes { get; set; }
     }
 }

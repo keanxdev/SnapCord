@@ -10,7 +10,7 @@ SnapCord is a **screenshot-only** Windows desktop utility with official Discord 
 - Interactive Windows screen-region selection and PNG capture.
 - User-controlled remote screenshot consent (`Allow Remote Screenshots`, default **OFF**).
 - Website with Discord OAuth2 sign-in (Supabase Auth), dashboard, device pairing, and authorized Discord guild/channel management.
-- Persistent Node.js backend hosting REST API, authenticated outbound desktop WSS connections, and ONE centralized official Discord bot (`/screenshot`, `/status`).
+- Stateless Vercel Functions serverless API hosting REST endpoints, Discord HTTP Interactions (`POST /api/discord/interactions` with Ed25519 verification and REST follow-ups for `/screenshot`, `/status`), authenticated desktop HTTPS polling, and short-lived private Supabase Storage upload authorization.
 
 ### Strictly forbidden (reject immediately if proposed)
 - Macro recording or playback.
@@ -26,28 +26,28 @@ SnapCord is a **screenshot-only** Windows desktop utility with official Discord 
   - Never create a replacement repository or Supabase project without explicit authorization.
   - Never run `supabase db reset` against the remote Supabase project.
   - Always inspect existing remote tables/policies before applying the first migration; use additive migrations only.
-- **Website Host:** Vercel (do not put the Discord bot or desktop WebSocket hub in serverless functions).
-- **Backend Host:** Persistent Node.js host supporting WebSockets and Discord Gateway.
+- **Website & Serverless API Host:** Vercel (hosts `apps/web` and Vercel Functions for `/api/discord/interactions` and `/api/v1/*`). Do **not** require Railway or any paid persistent backend host, do **not** run a persistent Node.js server process, and do **not** require permanent WebSockets or a Discord Gateway connection.
+- **Installer Distribution:** GitHub Releases (`keanxdev/SnapCord`).
 
 ## 3. Approved Technology Stack
 
-- **Website (`apps/web`):** React, TypeScript, Vite, Tailwind CSS, Supabase Auth.
-- **Desktop (`apps/desktop`):** C#, WPF, `.NET 8` (`net8.0-windows` LTS), native Windows capture APIs, Windows DPAPI, system tray. No Electron. No AutoHotkey.
-- **Backend (`apps/server`):** Node.js, TypeScript, Fastify, `ws`, Discord.js, server-side Supabase client.
+- **Website & Serverless API (`apps/web` + Vercel Functions):** React, TypeScript, Vite, Tailwind CSS, Supabase Auth, stateless Vercel Functions (`/api/discord/interactions`, `/api/v1/*`), Ed25519 signature verification, Discord REST API, server-side Supabase client (PostgreSQL + private Storage).
+- **Desktop (`apps/desktop`):** C#, WPF, `.NET 8` (`net8.0-windows` LTS), native Windows capture APIs, Windows DPAPI, system tray, authenticated outbound HTTPS polling (3–5 s idle with bounded exponential backoff). No Electron. No AutoHotkey. No mandatory persistent WebSocket connection.
+- **Legacy Backend (`apps/server`):** Being migrated to stateless Vercel Functions + Discord HTTP Interactions + desktop HTTPS polling (see ADR-007 & ADR-008).
 - **Contracts (`packages/contracts`):** Shared TypeScript interfaces and protocol constants.
 - **Package Manager:** `pnpm` workspaces for JS/TS; `.sln`/`.csproj` for .NET.
 
 ## 4. Security & Privacy Invariants
 
 1. **Secrets separation:**
-   - Discord bot token and Supabase service-role key exist **only** in `apps/server` environment variables.
+   - Discord bot token, Discord application public key (`DISCORD_PUBLIC_KEY`), and Supabase service-role key exist **only** in server-side Vercel Functions environment variables.
    - Never expose privileged keys in `apps/web` bundles or `apps/desktop` binaries/config files.
    - Never commit `.env` files or real credentials; maintain `.env.example` with placeholders only.
    - Never log tokens, pairing codes, or secrets.
 2. **Desktop credentials:** Store device tokens locally using **Windows DPAPI** (`ProtectedData.Protect` with `DataProtectionScope.CurrentUser`). Never plaintext `.ini`/`.json`.
 3. **Immutable identity:** Always identify Discord users by their immutable **Discord User ID**, never by username/display name.
 4. **Consent first:** Remote screenshots default to **OFF** on the desktop client. When OFF, reject requests with `PERMISSION_DISABLED` without capturing.
-5. **Ephemeral screenshots:** Never store screenshot bytes in PostgreSQL or retain them permanently on disk/server by default. Discard temporary buffers immediately after Discord attachment delivery.
+5. **Ephemeral screenshots:** Never store screenshot bytes in PostgreSQL or expose permanent public image URLs. Upload temporary PNGs only to a **private** Supabase Storage bucket (`temporary-screenshots`) via short-lived signed upload URLs, and delete them immediately after Discord REST attachment delivery.
 6. **Zero cross-account access:** Enforce PostgreSQL Row Level Security (RLS) and server-side ownership checks on every device, guild/channel, and screenshot request.
 
 ## 5. Development Workflow & Milestone Discipline
