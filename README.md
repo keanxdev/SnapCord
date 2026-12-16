@@ -62,18 +62,27 @@ SnapCord/
    Copy-Item apps\server\.env.example apps\server\.env
    ```
 
-## Build & Verification Commands
+## Build, Test & Packaging Commands (`v1.0.0`)
 
 ```powershell
-# JavaScript / TypeScript workspaces (once pnpm is installed)
-pnpm build
-pnpm typecheck
-pnpm test
+# JavaScript / TypeScript workspaces
+corepack pnpm -r typecheck
+corepack pnpm -r test
+corepack pnpm -r build
 
-# Desktop application (starting in M1)
-dotnet build apps/desktop/SnapCord.sln
-dotnet test apps/desktop/SnapCord.sln
+# Desktop application (Windows 10/11 + .NET 8+ SDK)
+dotnet build apps/desktop/SnapCord.sln -c Release
+dotnet test apps/desktop/SnapCord.sln -c Release
+dotnet run --project apps/desktop/src/SnapCord.Desktop/SnapCord.Desktop.csproj
+
+# Package Windows x64 single-file executable (and Inno Setup installer via apps/desktop/packaging/SnapCord.iss)
+.\apps\desktop\packaging\publish-win-x64.ps1 -SelfContained
 ```
+
+## Update Strategy (`v1.0.0`)
+
+- Desktop releases follow Semantic Versioning (`MAJOR.MINOR.PATCH`) matching the published GitHub Releases artifact (`SnapCord-Setup-<version>-win-x64.exe`).
+- `apps/desktop` sends its `clientVersion` in every `device.heartbeat` frame so the backend can surface update notices in the web dashboard when a newer release is published.
 
 ## Documentation
 

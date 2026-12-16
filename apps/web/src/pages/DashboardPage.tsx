@@ -680,8 +680,8 @@ export function DashboardPage() {
                 </h2>
               </div>
               <p className="mt-1.5 text-sm" style={{ color: "var(--text-secondary)" }}>
-                Current build: <code>v0.1.0-m1</code> (Windows Screenshot Prototype — native C# WPF
-                on .NET 8). Packaged Windows installer arrives in Milestone 6.
+                Current release: <code>v1.0.0</code> (Windows 10/11 64-bit — native C# WPF on .NET
+                8 with multi-monitor support, DPAPI encryption, and system tray operation).
               </p>
             </div>
 

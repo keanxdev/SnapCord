@@ -47,13 +47,13 @@ describe("SnapCord Web Pages", () => {
     expect(screen.getByText(/kixofatnvkympeijukpf/i)).toBeInTheDocument();
   });
 
-  it("renders Windows download page with honest v0.1.0-m1 prototype instructions", () => {
+  it("renders Windows download page with v1.0.0 release instructions", () => {
     renderWithProviders(<DownloadPage />);
 
     expect(
       screen.getByRole("heading", { name: /download snapcord for windows/i }),
     ).toBeInTheDocument();
-    expect(screen.getAllByText(/v0\.1\.0-m1/i).length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText(/v1\.0\.0/i).length).toBeGreaterThanOrEqual(1);
     expect(screen.getByText(/windows 10 \(1903\+\) or windows 11/i)).toBeInTheDocument();
   });
 });

@@ -1,6 +1,8 @@
-﻿using System.IO;
+﻿using System.ComponentModel;
+using System.IO;
 using System.Windows;
 using System.Windows.Media.Imaging;
+using Microsoft.Win32;
 using SnapCord.Core.Capture;
 using SnapCord.Core.Geometry;
 using SnapCord.Core.Models;
@@ -17,14 +19,18 @@ public partial class MainWindow : Window
     private readonly IScreenCaptureService _captureService;
     private readonly RegionStore _regionStore;
     private readonly PreferencesStore _preferencesStore;
+    private readonly StartupService _startupService;
     private readonly BackendClientService _backendClient;
+    private readonly TrayIconService _trayIcon;
 
+    private IReadOnlyList<MonitorInfo> _monitors = Array.Empty<MonitorInfo>();
     private ScreenshotRegion? _currentRegion;
     private ScreenshotRegion? _savedRegion;
     private LocalPreferences _preferences;
     private bool _isInitializing = true;
+    private bool _allowExit;
 
-    public MainWindow()
+    public MainWindow(bool startMinimized = false)
     {
         InitializeComponent();
 
@@ -32,12 +38,20 @@ public partial class MainWindow : Window
         _captureService = new GdiScreenCaptureService();
         _regionStore = new RegionStore();
         _preferencesStore = new PreferencesStore();
+        _startupService = new StartupService();
         _backendClient = new BackendClientService(new DpapiCredentialStore());
         _backendClient.StateChanged += () => Dispatcher.Invoke(RefreshConnectionUi);
 
         _preferences = _preferencesStore.Load();
         _savedRegion = _regionStore.Load();
         _currentRegion = _savedRegion;
+
+        _trayIcon = new TrayIconService(_preferences.AllowRemoteScreenshots);
+        _trayIcon.OpenRequested += () => Dispatcher.Invoke(RestoreFromTray);
+        _trayIcon.RemotePermissionToggled += enabled => Dispatcher.Invoke(() => SetRemotePermission(enabled));
+        _trayIcon.ExitRequested += () => Dispatcher.Invoke(ExitApplication);
+
+        SystemEvents.DisplaySettingsChanged += OnDisplaySettingsChanged;
 
         InitializeUiState();
         _isInitializing = false;
@@ -51,7 +65,10 @@ public partial class MainWindow : Window
                 HandleRemoteCaptureRequestAsync);
         }
 
-        Closed += (_, _) => _backendClient.Dispose();
+        if (startMinimized)
+        {
+            Hide();
+        }
     }
 
     private void InitializeUiState()
@@ -61,24 +78,85 @@ public partial class MainWindow : Window
         SettingsPrefsPathText.Text = $"Preferences: {_preferencesStore.FilePath}";
 
         AllowRemoteCheckBox.IsChecked = _preferences.AllowRemoteScreenshots;
+        MinimizeToTrayCheckBox.IsChecked = _preferences.MinimizeToTray;
+        StartWithWindowsCheckBox.IsChecked = _preferences.StartWithWindows || _startupService.IsEnabled();
         UpdateRemotePermissionLabels();
 
-        IReadOnlyList<MonitorInfo> monitors = _monitorService.GetMonitors();
+        RefreshMonitorsAndValidation();
+        RefreshSelectionUi();
+        RefreshConnectionUi();
+    }
+
+    private void OnDisplaySettingsChanged(object? sender, EventArgs e)
+    {
+        Dispatcher.Invoke(() =>
+        {
+            RefreshMonitorsAndValidation();
+            RefreshSelectionUi();
+        });
+    }
+
+    private void RefreshMonitorsAndValidation()
+    {
+        _monitors = _monitorService.GetMonitors();
         MonitorInfo primary = _monitorService.GetPrimaryMonitor();
+
         OverviewMonitorSummary.Text =
-            $"{monitors.Count} display(s) detected • Primary: {primary.PhysicalWidth}×{primary.PhysicalHeight} px ({Math.Round(primary.DpiScaleX * 100)}% DPI)";
+            $"{_monitors.Count} display(s) detected • Primary: {primary.PhysicalWidth}×{primary.PhysicalHeight} px ({Math.Round(primary.DpiScaleX * 100)}% DPI)";
+
+        int previousSelectedIndex = TargetMonitorComboBox.SelectedIndex;
+        TargetMonitorComboBox.Items.Clear();
+        foreach (MonitorInfo m in _monitors)
+        {
+            TargetMonitorComboBox.Items.Add(
+                $"{m.FriendlyName} — {m.PhysicalWidth}×{m.PhysicalHeight} ({Math.Round(m.DpiScaleX * 100)}% DPI)");
+        }
 
         if (_currentRegion is not null)
         {
-            RegionValidationResult validation = CoordinateConverter.ValidateAgainstMonitors(_currentRegion, monitors);
+            int matchingIdx = -1;
+            for (int i = 0; i < _monitors.Count; i++)
+            {
+                if (string.Equals(_monitors[i].MonitorId, _currentRegion.MonitorId, StringComparison.OrdinalIgnoreCase))
+                {
+                    matchingIdx = i;
+                    break;
+                }
+            }
+
+            TargetMonitorComboBox.SelectedIndex = matchingIdx >= 0 ? matchingIdx : 0;
+
+            RegionValidationResult validation = CoordinateConverter.ValidateAgainstMonitors(_currentRegion, _monitors);
             if (!validation.IsValid)
             {
                 ShowBanner(validation.ErrorMessage ?? "Saved selection needs to be updated for the current display configuration.");
             }
+            else
+            {
+                HideBanner();
+            }
         }
+        else if (TargetMonitorComboBox.Items.Count > 0)
+        {
+            TargetMonitorComboBox.SelectedIndex =
+                previousSelectedIndex >= 0 && previousSelectedIndex < TargetMonitorComboBox.Items.Count
+                    ? previousSelectedIndex
+                    : 0;
+        }
+    }
 
-        RefreshSelectionUi();
-        RefreshConnectionUi();
+    private MonitorInfo GetSelectedMonitor()
+    {
+        if (TargetMonitorComboBox.SelectedIndex >= 0 && TargetMonitorComboBox.SelectedIndex < _monitors.Count)
+        {
+            return _monitors[TargetMonitorComboBox.SelectedIndex];
+        }
+        return _monitorService.GetPrimaryMonitor();
+    }
+
+    private void OnRefreshDisplaysClick(object sender, RoutedEventArgs e)
+    {
+        RefreshMonitorsAndValidation();
     }
 
     private void OnNavChanged(object sender, RoutedEventArgs e)
@@ -98,25 +176,22 @@ public partial class MainWindow : Window
     private async void OnSelectAreaClick(object sender, RoutedEventArgs e)
     {
         HideBanner();
-        MonitorInfo primary = _monitorService.GetPrimaryMonitor();
+        RefreshMonitorsAndValidation();
+        MonitorInfo targetMonitor = GetSelectedMonitor();
 
-        // Hide the main window so the user can freely see and select any area behind it.
         WindowState previousState = WindowState;
         Hide();
 
         try
         {
-            // Allow DWM to finish hiding the main window before showing the overlay.
             await Task.Delay(80);
 
-            var overlay = new SelectionOverlayWindow(primary, _currentRegion);
+            var overlay = new SelectionOverlayWindow(targetMonitor, _currentRegion);
             bool? result = overlay.ShowDialog();
 
             if (result == true && overlay.ConfirmedRegion is not null)
             {
                 _currentRegion = overlay.ConfirmedRegion;
-
-                // Ensure the overlay is completely gone from the desktop compositor before capturing.
                 await Task.Delay(120);
                 CaptureAndDisplayPreview(_currentRegion);
                 RefreshSelectionUi();
@@ -137,8 +212,9 @@ public partial class MainWindow : Window
     private async void OnSelectFullMonitorClick(object sender, RoutedEventArgs e)
     {
         HideBanner();
-        MonitorInfo primary = _monitorService.GetPrimaryMonitor();
-        _currentRegion = primary.ToFullRegion();
+        RefreshMonitorsAndValidation();
+        MonitorInfo targetMonitor = GetSelectedMonitor();
+        _currentRegion = targetMonitor.ToFullRegion();
 
         WindowState previousState = WindowState;
         Hide();
@@ -236,10 +312,85 @@ public partial class MainWindow : Window
             return;
         }
 
-        bool enabled = AllowRemoteCheckBox.IsChecked == true;
+        SetRemotePermission(AllowRemoteCheckBox.IsChecked == true);
+    }
+
+    private void SetRemotePermission(bool enabled)
+    {
         _preferences = _preferences with { AllowRemoteScreenshots = enabled };
         _preferencesStore.Save(_preferences);
+
+        if (AllowRemoteCheckBox.IsChecked != enabled)
+        {
+            _isInitializing = true;
+            AllowRemoteCheckBox.IsChecked = enabled;
+            _isInitializing = false;
+        }
+
         UpdateRemotePermissionLabels();
+    }
+
+    private void OnDesktopBehaviorPreferenceChanged(object sender, RoutedEventArgs e)
+    {
+        if (_isInitializing)
+        {
+            return;
+        }
+
+        _preferences = _preferences with { MinimizeToTray = MinimizeToTrayCheckBox.IsChecked == true };
+        _preferencesStore.Save(_preferences);
+    }
+
+    private void OnStartWithWindowsChanged(object sender, RoutedEventArgs e)
+    {
+        if (_isInitializing)
+        {
+            return;
+        }
+
+        bool enabled = StartWithWindowsCheckBox.IsChecked == true;
+        try
+        {
+            _startupService.SetEnabled(enabled);
+            _preferences = _preferences with { StartWithWindows = enabled };
+            _preferencesStore.Save(_preferences);
+        }
+        catch (Exception ex)
+        {
+            ShowBanner($"Could not update Windows startup setting: {ex.Message}");
+        }
+    }
+
+    protected override void OnClosing(CancelEventArgs e)
+    {
+        if (!_allowExit && _preferences.MinimizeToTray)
+        {
+            e.Cancel = true;
+            Hide();
+            return;
+        }
+
+        SystemEvents.DisplaySettingsChanged -= OnDisplaySettingsChanged;
+        _trayIcon.Dispose();
+        _backendClient.Dispose();
+        base.OnClosing(e);
+    }
+
+    private void RestoreFromTray()
+    {
+        Show();
+        if (WindowState == WindowState.Minimized)
+        {
+            WindowState = WindowState.Normal;
+        }
+        Activate();
+    }
+
+    private void ExitApplication()
+    {
+        _allowExit = true;
+        Close();
+        Application.Current.Shutdown();
     }
 
     private void CaptureAndDisplayPreview(ScreenshotRegion region)
@@ -300,6 +451,7 @@ public partial class MainWindow : Window
         bool enabled = _preferences.AllowRemoteScreenshots;
         SidebarRemoteStatusText.Text = enabled ? "ON (Enabled locally)" : "OFF (Protected)";
         OverviewRemotePermission.Text = enabled ? "Enabled (ON)" : "Disabled (OFF)";
+        _trayIcon.UpdateRemotePermissionState(enabled);
     }
 
     private async void OnPairDeviceClick(object sender, RoutedEventArgs e)
@@ -376,7 +528,6 @@ public partial class MainWindow : Window
 
     private Task<DesktopCaptureOutcome> HandleRemoteCaptureRequestAsync()
     {
-        // Re-check consent & saved region locally on the UI thread before touching GDI capture
         return Dispatcher.InvokeAsync(() =>
         {
             if (!_preferences.AllowRemoteScreenshots)

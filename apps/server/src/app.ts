@@ -130,7 +130,7 @@ export async function buildServer(deps: ServerDependencies): Promise<BuiltServer
   app.get("/api/v1/health", async () => ({
     status: "ok",
     service: "snapcord-server",
-    version: "0.1.0-m3",
+    version: "1.0.0",
     timestamp: new Date().toISOString(),
   }));
 

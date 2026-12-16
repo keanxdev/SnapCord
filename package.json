@@ -1,6 +1,6 @@
 {
   "name": "snapcord-monorepo",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "private": true,
   "description": "SnapCord — Screenshot-only Windows desktop utility with Discord remote screenshot integration",
   "packageManager": "pnpm@10.0.0",

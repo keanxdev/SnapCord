@@ -1,6 +1,6 @@
 {
   "name": "@snapcord/web",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "private": true,
   "description": "SnapCord website, Discord OAuth2 sign-in, and device management dashboard",
   "type": "module",

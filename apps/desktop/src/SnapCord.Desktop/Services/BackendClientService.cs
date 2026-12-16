@@ -28,7 +28,7 @@ public sealed record DesktopCaptureOutcome(
 
 public sealed class BackendClientService : IDisposable
 {
-    private const string ClientVersion = "0.1.0-m5";
+    private const string ClientVersion = "1.0.0";
     private static readonly TimeSpan HeartbeatInterval = TimeSpan.FromSeconds(20);
 
     private readonly DpapiCredentialStore _credentialStore;

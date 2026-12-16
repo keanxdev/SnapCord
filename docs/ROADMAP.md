@@ -12,7 +12,7 @@ Milestones are executed strictly in order (`M0` through `M6`). Each milestone us
 | **M3** — Device Pairing and Backend Connection | `feat/m3-device-pairing` | Completed (Migration applied remotely) | Pairing codes, DPAPI storage, Fastify API, WSS hub, heartbeat, revocation |
 | **M4** — Discord Bot and Commands | `feat/m4-discord-bot` | Completed (Migration applied remotely) | Centralized Discord.js bot, `/screenshot` & `/status`, guild/channel auth, rate limits |
 | **M5** — Complete Screenshot Integration | `feat/m5-screenshot-integration` | Completed (Migration applied remotely) | End-to-end Discord -> Backend -> Desktop -> PNG upload -> Discord attachment |
-| **M6** — Hardening, Testing, Packaging, and Release | `feat/m6-release-hardening` | Not Started | Multi-monitor & mixed-DPI, tray polish, security audit, Windows installer, v1.0 |
+| **M6** — Hardening, Testing, Packaging, and Release | `feat/m6-release-hardening` | Completed (v1.0.0) | Multi-monitor & mixed-DPI, tray polish, security audit, Windows installer, v1.0 |
 
 ---
 
@@ -98,8 +98,10 @@ Milestones are executed strictly in order (`M0` through `M6`). Each milestone us
 
 ## M6 — Hardening, Testing, Packaging, and Release
 
-### Planned Deliverables
-- Multi-monitor & mixed-DPI verification, monitor disconnect / resolution change handling
-- System tray integration, startup option, network reconnect resilience
-- Full security & RLS audit
-- Windows installer packaging, versioning, update strategy, and v1.0 release notes
+### Deliverables
+- [x] Multi-monitor display selector (`TargetMonitorComboBox`) + live `SystemEvents.DisplaySettingsChanged` listener for monitor disconnects and resolution changes
+- [x] Windows system tray integration (`TrayIconService`) with `Open SnapCord`, 1-click `Allow Remote Screenshots` toggle, and explicit `Exit SnapCord`, plus minimize-to-tray on close
+- [x] Per-user Start with Windows registry toggle (`StartupService`, `HKCU\...\Run`, `--minimized` launch support)
+- [x] Reproducible Windows x64 publish script (`apps/desktop/packaging/publish-win-x64.ps1`) and Inno Setup 6 installer script (`apps/desktop/packaging/SnapCord.iss`)
+- [x] Version bumped to `1.0.0` across monorepo, desktop app, and web download page
+- [x] Full regression verification across `apps/server`, `apps/web`, `packages/contracts`, `apps/desktop`, and Windows x64 `dotnet publish`

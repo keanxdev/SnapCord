@@ -27,7 +27,7 @@
                                FontSize="20"
                                FontWeight="Bold"
                                Foreground="{StaticResource TextPrimary}" />
-                    <TextBlock Text="Screenshot Utility • M1"
+                    <TextBlock Text="Screenshot Utility • v1.0.0"
                                FontSize="11.5"
                                Foreground="{StaticResource TextMuted}"
                                Margin="0,2,0,0" />
@@ -190,37 +190,56 @@
                                Margin="0,4,0,0" />
                 </StackPanel>
 
-                <!-- Action Buttons -->
-                <WrapPanel Grid.Row="1" Margin="0,0,0,14">
-                    <Button x:Name="SelectAreaButton"
-                            Content="Select Screenshot Area"
-                            Style="{StaticResource PrimaryButtonStyle}"
-                            Click="OnSelectAreaClick"
-                            Margin="0,0,10,8" />
-                    <Button x:Name="SelectFullMonitorButton"
-                            Content="Select Full Primary Monitor"
-                            Style="{StaticResource SecondaryButtonStyle}"
-                            Click="OnSelectFullMonitorClick"
-                            Margin="0,0,10,8" />
-                    <Button x:Name="TestCaptureButton"
-                            Content="Test Capture"
-                            Style="{StaticResource SecondaryButtonStyle}"
-                            Click="OnTestCaptureClick"
-                            IsEnabled="False"
-                            Margin="0,0,10,8" />
-                    <Button x:Name="SaveSelectionButton"
-                            Content="Save Selection"
-                            Style="{StaticResource SecondaryButtonStyle}"
-                            Click="OnSaveSelectionClick"
-                            IsEnabled="False"
-                            Margin="0,0,10,8" />
-                    <Button x:Name="ClearSelectionButton"
-                            Content="Clear Selection"
-                            Style="{StaticResource SecondaryButtonStyle}"
-                            Click="OnClearSelectionClick"
-                            IsEnabled="False"
-                            Margin="0,0,0,8" />
-                </WrapPanel>
+                <!-- Action Buttons & Multi-Monitor Selector -->
+                <StackPanel Grid.Row="1" Margin="0,0,0,14">
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,0,10">
+                        <TextBlock Text="Target Display:"
+                                   VerticalAlignment="Center"
+                                   FontSize="12.5"
+                                   Foreground="{StaticResource TextSecondary}"
+                                   Margin="0,0,10,0" />
+                        <ComboBox x:Name="TargetMonitorComboBox"
+                                  Width="320"
+                                  FontSize="12.5"
+                                  Padding="8,5"
+                                  Margin="0,0,10,0" />
+                        <Button Content="Refresh Displays"
+                                Style="{StaticResource SecondaryButtonStyle}"
+                                Padding="12,6"
+                                Click="OnRefreshDisplaysClick" />
+                    </StackPanel>
+
+                    <WrapPanel>
+                        <Button x:Name="SelectAreaButton"
+                                Content="Select Screenshot Area"
+                                Style="{StaticResource PrimaryButtonStyle}"
+                                Click="OnSelectAreaClick"
+                                Margin="0,0,10,8" />
+                        <Button x:Name="SelectFullMonitorButton"
+                                Content="Select Full Monitor"
+                                Style="{StaticResource SecondaryButtonStyle}"
+                                Click="OnSelectFullMonitorClick"
+                                Margin="0,0,10,8" />
+                        <Button x:Name="TestCaptureButton"
+                                Content="Test Capture"
+                                Style="{StaticResource SecondaryButtonStyle}"
+                                Click="OnTestCaptureClick"
+                                IsEnabled="False"
+                                Margin="0,0,10,8" />
+                        <Button x:Name="SaveSelectionButton"
+                                Content="Save Selection"
+                                Style="{StaticResource SecondaryButtonStyle}"
+                                Click="OnSaveSelectionClick"
+                                IsEnabled="False"
+                                Margin="0,0,10,8" />
+                        <Button x:Name="ClearSelectionButton"
+                                Content="Clear Selection"
+                                Style="{StaticResource SecondaryButtonStyle}"
+                                Click="OnClearSelectionClick"
+                                IsEnabled="False"
+                                Margin="0,0,0,8" />
+                    </WrapPanel>
+                </StackPanel>
 
                 <!-- Status / Validation Banner -->
                 <Border x:Name="StatusBanner"
@@ -370,12 +389,25 @@
 
                     <Border Style="{StaticResource CardBorderStyle}">
                         <StackPanel>
-                            <TextBlock Text="UPCOMING DESKTOP OPTIONS (M6)" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource TextMuted}" />
-                            <TextBlock Text="Start with Windows, Minimize to System Tray, and multi-monitor mixed-DPI hardening are scheduled for Milestone 6."
-                                       Foreground="{StaticResource TextSecondary}"
-                                       FontSize="12.5"
+                            <TextBlock Text="BACKGROUND &amp; STARTUP OPTIONS" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource TextMuted}" />
+                            <CheckBox x:Name="MinimizeToTrayCheckBox"
+                                      Content="Minimize to system tray when closing window"
+                                      Foreground="{StaticResource TextPrimary}"
+                                      FontSize="13"
+                                      Margin="0,10,0,8"
+                                      Checked="OnDesktopBehaviorPreferenceChanged"
+                                      Unchecked="OnDesktopBehaviorPreferenceChanged" />
+                            <CheckBox x:Name="StartWithWindowsCheckBox"
+                                      Content="Start SnapCord minimized when Windows starts"
+                                      Foreground="{StaticResource TextPrimary}"
+                                      FontSize="13"
+                                      Checked="OnStartWithWindowsChanged"
+                                      Unchecked="OnStartWithWindowsChanged" />
+                            <TextBlock Text="Closing the window keeps your paired WebSocket connection active in the system tray. Use the tray icon menu to toggle remote screenshots or exit completely."
+                                       Foreground="{StaticResource TextMuted}"
+                                       FontSize="12"
                                        TextWrapping="Wrap"
-                                       Margin="0,6,0,0" />
+                                       Margin="0,10,0,0" />
                         </StackPanel>
                     </Border>
                 </StackPanel>
@@ -385,7 +417,7 @@
             <ScrollViewer x:Name="AboutPanel" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
                 <StackPanel>
                     <TextBlock Text="About SnapCord" FontSize="24" FontWeight="SemiBold" />
-                    <TextBlock Text="Version 0.1.0 — M1 Windows Screenshot Prototype"
+                    <TextBlock Text="Version 1.0.0 — Production Release"
                                Foreground="{StaticResource TextSecondary}"
                                FontSize="13"
                                Margin="0,4,0,20" />
