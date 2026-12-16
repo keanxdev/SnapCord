@@ -18,40 +18,35 @@ This document records significant technical decisions, alternatives considered, 
 
 ## ADR-002: Centralized Official Discord Bot on a Persistent Backend
 
-- **Status:** Accepted (M0)
+- **Status:** Superseded by **ADR-007**
 - **Context:** Reference tools required users to create their own Discord bots and paste bot tokens into plaintext desktop config files—poor UX and high credential risk.
-- **Decision:** Operate ONE centralized official Discord bot inside `apps/server` (Node.js + TypeScript + Fastify + `ws` + Discord.js) deployed on persistent infrastructure. Desktop clients connect outbound via authenticated WSS.
-- **Alternatives Considered:**
-  - *User-supplied bot tokens in desktop app:* Rejected for security and UX reasons.
-  - *Serverless HTTP-only Discord interactions:* Rejected because `apps/server` must also maintain persistent outbound WSS connections from desktop clients.
-- **Consequences:** Backend must be hosted on a persistent container/VM host (not Vercel serverless functions). Users never handle bot tokens.
+- **Original Decision:** Operate ONE centralized official Discord bot on a persistent Node.js server with a Discord Gateway connection and desktop WebSockets.
+- **Why Superseded:** Replaced by **ADR-007** to eliminate persistent backend hosting requirements (e.g., Railway/paid VMs) in favor of Vercel Functions, Discord HTTP Interactions, and authenticated desktop HTTPS polling. The core principle of **one centralized official Discord bot with zero user-supplied bot tokens** remains unchanged.
 
 ---
 
 ## ADR-003: Supabase Auth (Discord OAuth2) + PostgreSQL with RLS
 
-- **Status:** Accepted (M0)
+- **Status:** Accepted (M0, extended in ADR-008)
 - **Context:** SnapCord needs Discord OAuth2 sign-in, immutable Discord User ID storage, and strict per-user isolation for paired devices and authorized guilds/channels.
-- **Decision:** Use the existing Supabase project `kixofatnvkympeijukpf` for Auth (Discord OAuth2) and PostgreSQL with Row Level Security. Keep the service-role key exclusively on `apps/server`.
-- **Known Limitation (M0):** Remote Supabase inspection is deferred until `supabase` CLI is installed and authenticated locally (see `docs/DATABASE.md`). Table naming (`profiles` vs `snapcord_profiles`) will be finalized right after inspecting the remote project before M2 migrations.
+- **Decision:** Use the existing Supabase project `kixofatnvkympeijukpf` for Auth (Discord OAuth2), PostgreSQL with Row Level Security (including the authoritative `screenshot_requests` queue), and private Storage for temporary screenshot uploads. Keep the service-role key exclusively in server-side Vercel Functions environment variables.
 
 ---
 
 ## ADR-004: Ephemeral Screenshot Delivery via Authenticated HTTPS Upload
 
-- **Status:** Accepted (M0)
-- **Context:** Sending large binary PNGs over WebSocket frames complicates backpressure, validation, and size enforcement; storing screenshots in PostgreSQL violates privacy goals.
-- **Decision:** Dispatch capture commands over WSS (`capture.request`), upload PNG bytes from desktop to `apps/server` over authenticated HTTPS (`POST /api/v1/captures/:requestId/upload`), validate MIME/size/requestId, forward as an ephemeral Discord attachment, and discard the bytes immediately.
-- **Consequences:** Clean separation between control plane (WSS) and media upload (HTTPS), zero permanent screenshot retention by default.
+- **Status:** Superseded by **ADR-008**
+- **Context:** Storing screenshots in PostgreSQL violates privacy goals, and serverless functions have payload/execution constraints.
+- **Original Decision:** Dispatch capture commands over a desktop WebSocket and upload PNG bytes directly to a persistent backend process.
+- **Why Superseded:** Replaced by **ADR-008**, which uses authenticated HTTPS polling plus short-lived signed uploads to a **private Supabase Storage bucket** (`temporary-screenshots`) with immediate post-delivery cleanup.
 
 ---
 
 ## ADR-005: Monorepo Layout (pnpm Workspaces + .NET Solution)
 
 - **Status:** Accepted (M0)
-- **Context:** Website, backend, and shared TypeScript contracts benefit from shared types, while the WPF client uses standard `.NET` tooling.
-- **Decision:** Use `pnpm` workspaces for `apps/web`, `apps/server`, and `packages/contracts`, and keep `apps/desktop` in the same Git repository managed by its own `.sln`/`.csproj`.
-- **Known Limitation (M0):** `pnpm` is not yet installed in the local shell (`corepack` is present via Node.js v24.14.0). Users/devs need to enable `corepack` or install `pnpm` before running workspace commands.
+- **Context:** Website, serverless API, and shared TypeScript contracts benefit from shared types, while the WPF client uses standard `.NET` tooling.
+- **Decision:** Use `pnpm` workspaces for JS/TS packages (`apps/web`, serverless API / `apps/server`, and `packages/contracts`), and keep `apps/desktop` in the same Git repository managed by its own `.sln`/`.csproj`.
 
 ---
 
@@ -66,5 +61,33 @@ This document records significant technical decisions, alternatives considered, 
 - **Known Limitations:**
   - Exclusive fullscreen Direct3D/Vulkan surfaces or DRM-protected windows may capture as black frames (standard Windows desktop capture behavior without hooks/injection).
   - HDR tone-mapping may appear washed out on HDR-enabled displays under GDI capture.
-  - Because the capture engine is abstracted behind `IScreenCaptureService`, a DXGI/WGC fallback can be added in M6 if needed without changing UI or backend contracts.
+  - Because the capture engine is abstracted behind `IScreenCaptureService`, a DXGI/WGC fallback can be added without changing UI or API contracts.
 
+---
+
+## ADR-007: Serverless Vercel Functions + Discord HTTP Interactions + Desktop HTTPS Polling
+
+- **Status:** Accepted (Supersedes ADR-002)
+- **Context:** Requiring a permanently running Node.js server (e.g., Railway or another paid VM host) adds cost and operational overhead that is unnecessary for on-demand screenshot capture.
+- **Decision:**
+  1. Host the React website and stateless serverless API together on **Vercel** using **Vercel Functions** (`/api/discord/interactions` and `/api/v1/*`).
+  2. Use **Discord's HTTP Interactions Endpoint** (`POST /api/discord/interactions`) with Ed25519 signature verification (`X-Signature-Ed25519` / `X-Signature-Timestamp` + `DISCORD_PUBLIC_KEY`), `PING`/`PONG` handling, immediate deferred ephemeral responses, and **Discord REST API** interaction follow-ups. Register slash commands via Discord REST API. Do not run a permanent `discord.js` Gateway client.
+  3. Replace mandatory desktop WebSockets with **authenticated outbound HTTPS polling** (~3–5 seconds while idle, with bounded exponential backoff on network errors) backed by Supabase PostgreSQL (`screenshot_requests`) as the authoritative request queue.
+  4. Optionally evaluate Supabase Realtime in the future for faster push notifications, without making it a prerequisite for v1.0.
+- **Consequences:**
+  - Zero persistent backend server infrastructure required (no Railway, no long-lived WebSocket hub).
+  - The Discord bot processes slash commands without a permanent Gateway connection or live bot presence indicator.
+  - Screenshot delivery latency includes the desktop poll interval (~3–5 seconds), well within Discord's 15-minute deferred interaction follow-up window.
+
+---
+
+## ADR-008: Temporary Private Supabase Storage Bucket for Ephemeral PNG Delivery
+
+- **Status:** Accepted (Supersedes ADR-004)
+- **Context:** In a stateless serverless architecture on Vercel, direct binary uploads through serverless functions are constrained by request body limits and cold-start coupling, while storing binary image bytes in PostgreSQL or public storage violates SnapCord's privacy guarantees.
+- **Decision:**
+  1. Use a private Supabase Storage bucket (`temporary-screenshots`, `public = false`, `8 MiB` max, `image/png` only).
+  2. When the desktop claims a pending request and captures the region, it calls `POST /api/v1/captures/:requestId/upload-url`; Vercel verifies device/request ownership and returns a short-lived signed upload URL scoped to `<user_id>/<request_id>.png`.
+  3. Desktop uploads the PNG directly to private Storage, then calls `POST /api/v1/captures/:requestId/complete`.
+  4. Vercel retrieves the object via the service role, validates PNG magic bytes, dimensions (`16x16` to `7680x4320`), and size (`<= 8 MiB`), sends it as an ephemeral Discord REST attachment, and **immediately deletes** the Storage object and clears the interaction token.
+- **Consequences:** Zero public image URLs, zero binary data in PostgreSQL, zero cross-account access, and immediate post-delivery cleanup.

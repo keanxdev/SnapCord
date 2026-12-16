@@ -10,7 +10,7 @@
 
 ## 2. Application Layout
 
-1. **Overview:** Device name, account status, backend WSS connection status, Discord integration status, last successful connection, and remote screenshot permission status.
+1. **Overview:** Device name, account status, backend HTTPS polling/connection status, Discord integration status, last successful check-in, and remote screenshot permission status.
 2. **Screenshot:** `Select Screenshot Area` button, selected monitor info, physical-pixel coordinates (`x`, `y`, `width`, `height`), live PNG preview, `Test Capture`, `Save Selection`, and `Clear Selection`.
 3. **Discord Connection:** Linked Discord account, authorized server/channel summary, **Allow Remote Screenshots (ON/OFF)** toggle (default **OFF**), and plain-language permission explanation.
 4. **Settings:** Start with Windows, minimize to tray, connection settings, screenshot quality/limits, privacy info, and disconnect account.
@@ -54,7 +54,15 @@ M1 evaluated three native Windows capture APIs (zero game injection, memory read
 
 **Implementation:** `GdiScreenCaptureService` implements `IScreenCaptureService` in `apps/desktop/src/SnapCord.Desktop/Services/GdiScreenCaptureService.cs`, with strict `finally`-block GDI handle cleanup. See ADR-006 in [`docs/DECISIONS.md`](DECISIONS.md).
 
-## 6. Project Structure & Build Commands
+## 6. Authenticated HTTPS Polling & Upload
+
+- **Polling Cadence:** Polls `GET /api/v1/devices/poll` approximately every **3–5 seconds** while idle, sending `Authorization: Bearer <device_token>` (decrypted from Windows DPAPI) and current status headers (`clientVersion`, `remoteScreenshotsEnabled`, `hasSavedRegion`).
+- **Backoff:** Uses bounded exponential backoff with jitter during network failures and resets immediately upon recovery.
+- **Local Request Validation:** Only processes typed `saved`-region screenshot requests matching its own device ID and unexpired `expiresAt`. Never accepts arbitrary remote commands.
+- **Consent Gate:** Checks `Allow Remote Screenshots` locally before capturing; if OFF, reports `PERMISSION_DISABLED` to `POST /api/v1/captures/:requestId/fail` without capturing.
+- **Upload Flow:** Requests a short-lived signed upload URL (`POST /api/v1/captures/:requestId/upload-url`), uploads PNG bytes to private Supabase Storage, and notifies `POST /api/v1/captures/:requestId/complete`.
+
+## 7. Project Structure & Build Commands
 
 ```text
 apps/desktop/

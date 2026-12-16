@@ -73,6 +73,64 @@ export interface ScreenshotRequestSummary {
   failureReason: string | null;
 }
 
+export type DesktopCaptureFailureCode =
+  | "PERMISSION_DISABLED"
+  | "NO_REGION_SELECTED"
+  | "MONITOR_UNAVAILABLE"
+  | "CAPTURE_FAILED"
+  | "UPLOAD_FAILED"
+  | "REQUEST_EXPIRED"
+  | "INVALID_REQUEST";
+
+/** Desktop -> Vercel: periodic HTTPS heartbeat payload. */
+export interface DeviceHeartbeatRequest {
+  clientVersion: string;
+  remoteScreenshotsEnabled: boolean;
+  hasSavedRegion: boolean;
+}
+
+/** Vercel -> Desktop: heartbeat acknowledgment. */
+export interface DeviceHeartbeatResponse {
+  serverTime: string;
+  nextPollMs: number;
+}
+
+/** Pending screenshot job returned to a polling desktop client. */
+export interface PendingCaptureRequest {
+  requestId: string;
+  region: "saved";
+  expiresAt: string;
+}
+
+/** Vercel -> Desktop: response from GET /api/v1/devices/poll. */
+export interface DevicePollResponse {
+  serverTime: string;
+  nextPollMs: number;
+  pendingRequest: PendingCaptureRequest | null;
+}
+
+/** Vercel -> Desktop: short-lived signed upload URL for private Supabase Storage. */
+export interface CreateCaptureUploadUrlResponse {
+  requestId: string;
+  uploadUrl: string;
+  storagePath: string;
+  expiresAt: string;
+  maxBytes: number;
+}
+
+/** Desktop -> Vercel: notify that PNG upload to private Storage completed. */
+export interface CompleteCaptureRequest {
+  width: number;
+  height: number;
+  mimeType: "image/png";
+}
+
+/** Desktop -> Vercel: notify that capture was refused or failed locally. */
+export interface FailCaptureRequest {
+  code: DesktopCaptureFailureCode;
+  message: string;
+}
+
 export interface ApiErrorResponse {
   error: {
     code: string;

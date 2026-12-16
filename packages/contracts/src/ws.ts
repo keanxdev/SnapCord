@@ -1,3 +1,8 @@
+/**
+ * @deprecated Superseded by authenticated HTTPS polling & private Supabase Storage
+ * contracts in `./api.ts` (see ADR-007 and ADR-008). Retained temporarily until the
+ * M6 serverless migration removes `apps/server` WebSocket handlers.
+ */
 import type { AllowedScreenshotMimeType } from "./region.js";
 
 export const WS_PROTOCOL_VERSION = 1 as const;

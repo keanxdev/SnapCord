@@ -472,7 +472,7 @@ public partial class MainWindow : Window
         {
             await _backendClient.PairAsync(url, code, Environment.MachineName);
             PairingCodeTextBox.Clear();
-            ShowPairingFeedback("Device paired and encrypted via Windows DPAPI. Establishing WebSocket connection...");
+            ShowPairingFeedback("Device paired and encrypted via Windows DPAPI. Starting authenticated HTTPS polling...");
             _backendClient.StartConnectionLoop(
                 () => _preferences.AllowRemoteScreenshots,
                 () => _savedRegion is not null,
